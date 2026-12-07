@@ -101,6 +101,7 @@ KuggeEditor::KuggeEditor (KuggeProcessor& p) : AudioProcessorEditor (&p), proc (
                      T { &range, "range5", &rangeAtt, "RANGE: ±1 V (en oktav åt varje håll) eller ±5 V för kanal A och B." },
                      T { &vard, "vard", &vardAtt, "FÖLJ DAW: sekvensen startar och stoppar med DAW:ens play." },
                      T { &midiSteg, "midisteg", &midiStegAtt, "MIDI STEG: varje MIDI-ton in flyttar sekvensen ett steg, som STEP-ingången på originalet." },
+                     T { &navBtn, "nav", &navAtt, "NAV: följ låtmotorn i KOLV, BETONG eller STÄLLVERKET. KUGGE tystnar i intro och break och filtret lyfter mot droppet." },
                      T { &rost, "rost", &rostAtt, "RÖST: den inbyggda synten. A styr tonen, B filtret, C volymen. Stäng av när du skickar MIDI till en egen synt." } })
     {
         t.b->setClickingTogglesState (true);
@@ -143,7 +144,7 @@ void KuggeEditor::texter()
     };
     fyll (ctill, { "C OUT: ingen kabel", "C OUT → LIN IN", "C OUT → ×2 / V", "C OUT → ÷2 / V" });
     for (auto& d : dest) fyll (d, { "AV", "TON", "CC", "BEND", "VEL" });
-    for (auto* b : { &synk, &range, &vard, &midiSteg, &rost, &startStop, &stepBtn })
+    for (auto* b : { &synk, &range, &vard, &midiSteg, &rost, &navBtn, &startStop, &stepBtn })
     {
         static std::map<juce::Button*, juce::String> orig;
         if (orig.find (b) == orig.end()) orig[b] = b->getButtonText();
@@ -176,7 +177,11 @@ void KuggeEditor::resized()
         speed.setBounds (top.removeFromLeft (100));
         mode.setBounds (top.removeFromRight (100));
         c.removeFromTop (30);
-        synk.setBounds (c.removeFromTop (24).withSizeKeepingCentre (100, 24).withX (c.getX()));
+        {
+            auto sl = c.removeFromTop (24);
+            synk.setBounds (sl.removeFromLeft (100));
+            navBtn.setBounds (sl.removeFromRight (90));
+        }
         c.removeFromTop (8);
         auto knappar = c.removeFromTop (44);
         startStop.setBounds (knappar.removeFromLeft (knappar.getWidth() * 3 / 5).reduced (2));

@@ -40,8 +40,8 @@ private:
     Knob vaxB, langB, vaxC, langC;
     std::array<Knob, 4> ccKnob;
     juce::TextButton startStop { "START / STOP" }, stepBtn { "STEP" };
-    juce::TextButton synk { "SYNK" }, range { "RANGE 5V" }, vard { "FÖLJ DAW" }, midiSteg { "MIDI STEG" }, rost { "RÖST" };
-    std::unique_ptr<BtnAtt> synkAtt, rangeAtt, vardAtt, midiStegAtt, rostAtt;
+    juce::TextButton synk { "SYNK" }, range { "RANGE 5V" }, vard { "FÖLJ DAW" }, midiSteg { "MIDI STEG" }, rost { "RÖST" }, navBtn { "NAV" };
+    std::unique_ptr<BtnAtt> synkAtt, rangeAtt, vardAtt, midiStegAtt, rostAtt, navAtt;
     juce::ComboBox ctill;
     std::unique_ptr<BoxAtt> ctillAtt;
     std::array<juce::ComboBox, 4> dest;

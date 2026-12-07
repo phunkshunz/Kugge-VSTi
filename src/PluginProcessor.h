@@ -5,6 +5,7 @@
 #include <atomic>
 #include "Motor.h"
 #include "Rost.h"
+#include "Nav.h"
 
 // Vart en kanal (A, B, C, A+B) skickas som MIDI.
 enum Mal { MalAv = 0, MalTon, MalCC, MalBend, MalVelocity };
@@ -60,6 +61,9 @@ private:
     kugge::RostParam rp;
 
     std::array<std::atomic<float>*, kugge::kSteps> pA {}, pB {}, pC {}, pTrig {}, pSlap {}, pKabel {};
+    std::atomic<float>* pNav {};
+    mh::Nav nav;
+    mh::NavMotor navM;
     std::atomic<float> *pVaxelB {}, *pVaxelC {}, *pLangdB {}, *pLangdC {}, *pKall {};
     std::atomic<float> *pMode {}, *pReset {}, *pSpeed {}, *pSynk {}, *pLin {}, *pX2 {}, *pD2 {}, *pCTill {}, *pDuty {},
                        *pPortA {}, *pPortB {}, *pRange {}, *pVard {}, *pMidiSteg {},

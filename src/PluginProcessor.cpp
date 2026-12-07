@@ -52,6 +52,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout KuggeProcessor::layout()
     l.add (std::make_unique<APC> (juce::ParameterID { "vaxelC", 1 }, "VAXEL C", vx, 0));
     l.add (std::make_unique<API> (juce::ParameterID { "langdB", 1 }, "LANGD B", 1, kSteps, kSteps));
     l.add (std::make_unique<API> (juce::ParameterID { "langdC", 1 }, "LANGD C", 1, kSteps, kSteps));
+    // NAV: följ låtmotorn i KOLV/BETONG/STÄLLVERKET. Tyst i intro och break, filtret lyfter mot droppet.
+    l.add (std::make_unique<APB> (juce::ParameterID { "nav", 1 }, "NAV", false));
     l.add (std::make_unique<APF> (juce::ParameterID { "kall", 1 }, "KALLSTART", juce::NormalisableRange<float> (0, 1), 0.0f, juce::AudioParameterFloatAttributes().withStringFromValueFunction (pct)));
 
     // MIDI ut
@@ -86,7 +88,7 @@ KuggeProcessor::KuggeProcessor()
 {
     auto get = [this] (const juce::String& id) { return apvts.getRawParameterValue (id); };
     for (int i = 0; i < kSteps; ++i) { pA[(size_t) i] = get (sid ("a", i)); pB[(size_t) i] = get (sid ("b", i)); pC[(size_t) i] = get (sid ("c", i)); pTrig[(size_t) i] = get (sid ("t", i)); pSlap[(size_t) i] = get (sid ("slap", i)); pKabel[(size_t) i] = get (sid ("k", i)); }
-    pVaxelB = get ("vaxelB"); pVaxelC = get ("vaxelC"); pLangdB = get ("langdB"); pLangdC = get ("langdC"); pKall = get ("kall");
+    pVaxelB = get ("vaxelB"); pVaxelC = get ("vaxelC"); pLangdB = get ("langdB"); pLangdC = get ("langdC"); pKall = get ("kall"); pNav = get ("nav");
     pMode = get ("mode"); pReset = get ("reset"); pSpeed = get ("speed"); pSynk = get ("synk");
     pLin = get ("lin"); pX2 = get ("x2"); pD2 = get ("d2"); pCTill = get ("ctill"); pDuty = get ("duty");
     pPortA = get ("portA"); pPortB = get ("portB"); pRange = get ("range5"); pVard = get ("vard"); pMidiSteg = get ("midisteg");
@@ -107,6 +109,7 @@ void KuggeProcessor::prepareToPlay (double sampleRate, int)
     sr = sampleRate;
     motor.prepare (sr);
     rost.prepare (sr);
+    nav.open();
     noteOn = -1; trigOn = -1; lastCC.fill (-1); lastBend = -100000; portSent = false;
 }
 
@@ -175,6 +178,15 @@ void KuggeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     for (int k = 0; k < 4; ++k) dest[(size_t) k] = (int) pDest[(size_t) k]->load();
     const float range = panel.range5 ? 5.0f : 1.0f;
 
+    // NAV: läs var låten är (bara när NAV är på och en motor skriver)
+    bool tyst = false;
+    if (pNav->load() > 0.5f && nav.isOpen())
+    {
+        navM.update (nav, juce::Time::currentTimeMillis(), (double) n / sr);
+        tyst = navM.active && (navM.fas == mh::FasIntro || navM.fas == mh::FasBreak);
+        rp.cutoff = juce::jlimit (0.0f, 1.0f, rp.cutoff + 0.3f * navM.lift + 0.15f * navM.drop - 0.1f * navM.brk);
+    }
+
     auto voltFor = [&] (int k) -> float {
         switch (k) { case 0: return motor.utA (panel); case 1: return motor.utB (panel); case 2: return motor.voltC(); default: return motor.utA (panel) + motor.utB (panel); }
     };
@@ -210,7 +222,7 @@ void KuggeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
             auto stegV = [&] (int k) { return k == 0 ? motor.stegA (panel, pos) : k == 1 ? motor.stegB (panel, pos) : k == 2 ? motor.stegC (panel, pos) : motor.stegA (panel, pos) + motor.stegB (panel, pos); };
             int vel = 100;
             for (int k = 0; k < 4; ++k) if (dest[(size_t) k] == MalVelocity) vel = juce::jlimit (1, 127, juce::roundToInt (norm01 (k, stegV (k)) * 126.0f) + 1);
-            for (int k = 0; k < 4; ++k)
+            for (int k = 0; k < 4 && ! tyst; ++k)
                 if (dest[(size_t) k] == MalTon)
                 {
                     const float v = stegV (k);
@@ -222,7 +234,7 @@ void KuggeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
             // TRIG OUT för steget, som en egen ton (t.ex. till en trummaskin)
             const int jack = pos % kSteps;
             if (trigOn >= 0) { midi.addEvent (juce::MidiMessage::noteOff (trigCh, trigOn), s); trigOn = -1; }
-            if (pTrig[(size_t) jack]->load() > 0.5f)
+            if (pTrig[(size_t) jack]->load() > 0.5f && ! tyst)
             {
                 trigOn = juce::jlimit (0, 127, (int) pTrigNot->load() + jack);
                 midi.addEvent (juce::MidiMessage::noteOn (trigCh, trigOn, (juce::uint8) 110), s);
@@ -258,7 +270,7 @@ void KuggeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         // inbyggd röst: A till tonhöjd (glider med PORT-A), B till filtret, C till volymen
         if (rostPa)
         {
-            const float smp = rost.render (rp, (double) grund + (double) motor.utA (panel) * 12.0, motor.utB (panel), motor.voltC(), g);
+            const float smp = rost.render (rp, (double) grund + (double) motor.utA (panel) * 12.0, motor.utB (panel), motor.voltC(), g && ! tyst);
             L[s] = smp; if (R) R[s] = smp;
         }
     }

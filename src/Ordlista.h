@@ -44,6 +44,7 @@ inline constexpr Par kOrdlista[] =
     { "BETONG, ARMERING och FUKT", "BETONG, ARMERING and FUKT" },
     { " är byggda i Maskinhallen för att låta som det golvet.", " are built in the Maskinhallen to sound like that floor." },
     { "SLÄP", "DRAG" },
+    { "NAV: följ låtmotorn i KOLV, BETONG eller STÄLLVERKET. KUGGE tystnar i intro och break och filtret lyfter mot droppet.", "NAV: follow the song engine in KOLV, BETONG or STÄLLVERKET. KUGGE goes quiet in the intro and break, and the filter lifts towards the drop." },
     { "VÄXEL B", "GEAR B" },
     { "VÄXEL C", "GEAR C" },
     { "LÄNGD B", "LENGTH B" },
