@@ -39,52 +39,52 @@ KuggeEditor::KuggeEditor (KuggeProcessor& p) : AudioProcessorEditor (&p), proc (
         auto& t = trigBtn[(size_t) i];
         t.setButtonText ("MIDI");
         t.setClickingTogglesState (true);
-        t.setTooltip ("TRIG OUT som MIDI: steget skickar en egen ton (TRIG-TON + steget) på TRIG-KANAL. Bra till en trummaskin.");
+        t.setTooltip (sprak::trU ("TRIG OUT som MIDI: steget skickar en egen ton (TRIG-TON + steget) på TRIG-KANAL. Bra till en trummaskin."));
         addAndMakeVisible (t);
         trigAtt[(size_t) i] = std::make_unique<BtnAtt> (s, "t" + juce::String (i + 1), t);
     }
 
     // ---------------------------------------------------------------- klocka, läge, knappar
-    speed.attach (s, "speed", "SPEED");
+    speed.attach (s, "speed", juce::String::fromUTF8 ("SPEED"));
     speed.slider.textFromValueFunction = [this] (double v) {
         if (proc.apvts.getRawParameterValue ("synk")->load() > 0.5f) return juce::String (kugge::kSynkNamn[kugge::synkIndex ((float) v)]);
         return juce::String (kugge::friHz ((float) v), 2) + " Hz";
     };
-    mode.attach (s, "mode", "MODE");
+    mode.attach (s, "mode", juce::String::fromUTF8 ("MODE"));
     mode.slider.textFromValueFunction = [] (double v) { return juce::String::charToString ((juce::juce_wchar) ('a' + juce::jlimit (0, 5, juce::roundToInt (v)))); };
-    portA.attach (s, "portA", "PORT-A");
-    portB.attach (s, "portB", "PORT-B");
-    duty.attach (s, "duty", "DUTY");
-    lin.attach (s, "lin", "LIN IN");
-    x2.attach (s, "x2", "×2 / V");
-    d2.attach (s, "d2", "÷2 / V");
+    portA.attach (s, "portA", juce::String::fromUTF8 ("PORT-A"));
+    portB.attach (s, "portB", juce::String::fromUTF8 ("PORT-B"));
+    duty.attach (s, "duty", juce::String::fromUTF8 ("DUTY"));
+    lin.attach (s, "lin", juce::String::fromUTF8 ("LIN IN"));
+    x2.attach (s, "x2", juce::String::fromUTF8 ("×2 / V"));
+    d2.attach (s, "d2", juce::String::fromUTF8 ("÷2 / V"));
     for (auto* k : { &lin, &x2, &d2 }) k->slider.textFromValueFunction = [] (double v) { return juce::String (v, 1) + " V"; };
-    grund.attach (s, "grund", "GRUNDTON");
+    grund.attach (s, "grund", juce::String::fromUTF8 ("GRUNDTON"));
     grund.slider.textFromValueFunction = [] (double v) { return juce::MidiMessage::getMidiNoteName (juce::roundToInt (v), true, true, 3); };
-    kanal.attach (s, "kanal", "KANAL");
-    trigNot.attach (s, "trignot", "TRIG-TON");
+    kanal.attach (s, "kanal", juce::String::fromUTF8 ("KANAL"));
+    trigNot.attach (s, "trignot", juce::String::fromUTF8 ("TRIG-TON"));
     trigNot.slider.textFromValueFunction = [] (double v) { return juce::MidiMessage::getMidiNoteName (juce::roundToInt (v), true, true, 3); };
-    trigKanal.attach (s, "trigkanal", "TRIG-KANAL");
-    vag.attach (s, "vag", "SÅG / FYRKANT");
-    cut.attach (s, "cut", "CUTOFF");
-    reso.attach (s, "reso", "PEAK");
-    bcut.attach (s, "bcut", "B → FILTER");
-    cvol.attach (s, "cvol", "C → VCA");
-    vol.attach (s, "vol", "VOLYM");
-    kall.attach (s, "kall", "KALLSTART");
-    vaxB.attach (s, "vaxelB", "VÄXEL B");
-    vaxC.attach (s, "vaxelC", "VÄXEL C");
-    langB.attach (s, "langdB", "LÄNGD B");
-    langC.attach (s, "langdC", "LÄNGD C");
+    trigKanal.attach (s, "trigkanal", juce::String::fromUTF8 ("TRIG-KANAL"));
+    vag.attach (s, "vag", juce::String::fromUTF8 ("SÅG / FYRKANT"));
+    cut.attach (s, "cut", juce::String::fromUTF8 ("CUTOFF"));
+    reso.attach (s, "reso", juce::String::fromUTF8 ("PEAK"));
+    bcut.attach (s, "bcut", juce::String::fromUTF8 ("B → FILTER"));
+    cvol.attach (s, "cvol", juce::String::fromUTF8 ("C → VCA"));
+    vol.attach (s, "vol", juce::String::fromUTF8 ("VOLYM"));
+    kall.attach (s, "kall", juce::String::fromUTF8 ("KALLSTART"));
+    vaxB.attach (s, "vaxelB", juce::String::fromUTF8 ("VÄXEL B"));
+    vaxC.attach (s, "vaxelC", juce::String::fromUTF8 ("VÄXEL C"));
+    langB.attach (s, "langdB", juce::String::fromUTF8 ("LÄNGD B"));
+    langC.attach (s, "langdC", juce::String::fromUTF8 ("LÄNGD C"));
     for (auto* k : { &vaxB, &vaxC }) k->slider.textFromValueFunction = [] (double v) { return sprak::trU (kugge::kVaxelNamn[juce::jlimit (0, kugge::kVaxelN - 1, juce::roundToInt (v))]); };
     for (auto* k : { &vaxB, &langB }) k->setAccent (cold);
     for (auto* k : { &vaxC, &langC }) k->setAccent (concrete);
-    kall.slider.setTooltip ("KALLSTART: manualen säger att SQ-10 ska värmas upp i 10 minuter. Här startar KUGGE lite ostämd och hittar tonen efter en halv minut. Ratten = hur gammal och sliten maskinen är.");
-    vaxB.slider.setTooltip ("VÄXEL: släpp rad B från A. LÅST = som originalet. Med ett annat förhållande och en egen LÄNGD rör sig mönstret mot takten.");
-    vaxC.slider.setTooltip ("VÄXEL: släpp rad C från A. LÅST = som originalet. Med ett annat förhållande och en egen LÄNGD rör sig mönstret mot takten.");
+    kall.slider.setTooltip (sprak::trU ("KALLSTART: manualen säger att SQ-10 ska värmas upp i 10 minuter. Här startar KUGGE lite ostämd och hittar tonen efter en halv minut. Ratten = hur gammal och sliten maskinen är."));
+    vaxB.slider.setTooltip (sprak::trU ("VÄXEL: släpp rad B från A. LÅST = som originalet. Med ett annat förhållande och en egen LÄNGD rör sig mönstret mot takten."));
+    vaxC.slider.setTooltip (sprak::trU ("VÄXEL: släpp rad C från A. LÅST = som originalet. Med ett annat förhållande och en egen LÄNGD rör sig mönstret mot takten."));
     const char* chn[] = { "A", "B", "C", "AB" };
     const char* chnNamn[] = { "A CC", "B CC", "C CC", "A+B CC" };
-    for (int k = 0; k < 4; ++k) ccKnob[(size_t) k].attach (s, juce::String ("cc") + chn[k], chnNamn[k]);
+    for (int k = 0; k < 4; ++k) ccKnob[(size_t) k].attach (s, juce::String ("cc") + chn[k], juce::String::fromUTF8 (chnNamn[k]));
 
     for (auto* k : { &speed, &mode, &portA, &portB, &duty, &lin, &x2, &d2, &grund, &kanal, &trigNot, &trigKanal,
                      &vag, &cut, &reso, &bcut, &cvol, &vol, &kall, &vaxB, &vaxC, &langB, &langC, &ccKnob[0], &ccKnob[1], &ccKnob[2], &ccKnob[3] })
@@ -92,8 +92,8 @@ KuggeEditor::KuggeEditor (KuggeProcessor& p) : AudioProcessorEditor (&p), proc (
 
     startStop.onClick = [this] { proc.reqStartStop.store (true); };
     stepBtn.onClick = [this] { proc.reqStep.store (true); };
-    startStop.setTooltip ("START/STOP: kör sekvensen i klockans takt. Ett tryck till stoppar och nollställer (läge b, c, e, f).");
-    stepBtn.setTooltip ("STEP: ett steg framåt per tryck. Fungerar i alla lägen.");
+    startStop.setTooltip (sprak::trU ("START/STOP: kör sekvensen i klockans takt. Ett tryck till stoppar och nollställer (läge b, c, e, f)."));
+    stepBtn.setTooltip (sprak::trU ("STEP: ett steg framåt per tryck. Fungerar i alla lägen."));
     for (auto* b : { &startStop, &stepBtn }) addAndMakeVisible (*b);
 
     struct T { juce::TextButton* b; const char* id; std::unique_ptr<BtnAtt>* a; const char* tip; };
@@ -105,14 +105,18 @@ KuggeEditor::KuggeEditor (KuggeProcessor& p) : AudioProcessorEditor (&p), proc (
                      T { &rost, "rost", &rostAtt, "RÖST: den inbyggda synten. A styr tonen, B filtret, C volymen. Stäng av när du skickar MIDI till en egen synt." } })
     {
         t.b->setClickingTogglesState (true);
-        t.b->setTooltip (t.tip);
+        t.b->setTooltip (sprak::trU (t.tip));
         addAndMakeVisible (*t.b);
         *t.a = std::make_unique<BtnAtt> (s, t.id, *t.b);
     }
 
     addAndMakeVisible (ctill);
-    ctill.setTooltip ("Kabel från C OUT till en av klockans ingångar: kanal C styr då avståndet mellan stegen.");
+    ctill.setTooltip (sprak::trU ("Kabel från C OUT till en av klockans ingångar: kanal C styr då avståndet mellan stegen."));
     for (int k = 0; k < 4; ++k) addAndMakeVisible (dest[(size_t) k]);
+
+    startStop.setButtonText ("START / STOP"); stepBtn.setButtonText ("STEP");
+    synk.setButtonText ("SYNK"); range.setButtonText ("RANGE 5V"); vard.setButtonText (juce::String::fromUTF8 ("FÖLJ DAW"));
+    midiSteg.setButtonText ("MIDI STEG"); rost.setButtonText (juce::String::fromUTF8 ("RÖST")); navBtn.setButtonText ("NAV");
 
     spraket.onClick = [this] { sprak::sattEngelska (! sprak::engelska()); texter(); };
     addAndMakeVisible (spraket);
@@ -122,12 +126,13 @@ KuggeEditor::KuggeEditor (KuggeProcessor& p) : AudioProcessorEditor (&p), proc (
     for (int k = 0; k < 4; ++k) destAtt[(size_t) k] = std::make_unique<BoxAtt> (s, juce::String ("dest") + chn[k], dest[(size_t) k]);
 
     addChildComponent (about);
-    addAndMakeVisible (ruta);
+    addChildComponent (ruta);
+    ruta.setVisible (! licens::upplast().load());
     ruta.onUpplast = [this] { repaint(); };
     // bara för skärmdumpen i bygget: visa panelen bakom licensrutan (ljudet är ändå tyst utan nyckel)
     if (juce::SystemStats::getEnvironmentVariable ("KUGGE_SKARMDUMP", {}).isNotEmpty()) ruta.setVisible (false);
 
-    setSize (1210, 716);
+    setSize (1290, 716);
     startTimerHz (30);
 }
 
@@ -328,11 +333,11 @@ void KuggeEditor::paint (juce::Graphics& g)
         g.restoreState();
     }
 
-    drawPanel (g, left, "KLOCKA", sprak::trU ("SQ-10"));
-    drawPanel (g, rows, "SEKVENS", sprak::trU ("3 KANALER × 12 STEG"));
-    drawPanel (g, klockaYta, "KLOCKA IN", "");
-    drawPanel (g, utYta, "MIDI UT", "");
-    drawPanel (g, rostYta, "RÖST", "");
+    drawPanel (g, left, juce::String::fromUTF8 ("KLOCKA"), sprak::trU ("SQ-10"));
+    drawPanel (g, rows, juce::String::fromUTF8 ("SEKVENS"), sprak::trU ("3 KANALER × 12 STEG"));
+    drawPanel (g, klockaYta, juce::String::fromUTF8 ("KLOCKA IN"), "");
+    drawPanel (g, utYta, juce::String::fromUTF8 ("MIDI UT"), "");
+    drawPanel (g, rostYta, juce::String::fromUTF8 ("RÖST"), "");
 
     const int pos = proc.livePos.load();
     const int m = (int) proc.apvts.getRawParameterValue ("mode")->load();

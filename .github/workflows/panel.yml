@@ -27,7 +27,7 @@ jobs:
         run: |
           BIN=$(find build -type f -name KuggeSnapshot -perm -u+x | head -1)
           xvfb-run -a "$BIN" kugge-panel.png
-          SPRAK_EN=1 true
+          
       - name: Lägg bilden på grenen panelbild
         run: |
           mkdir out && cp kugge-panel.png out/
