@@ -1,0 +1,120 @@
+// KUGGE: testar att motorn beter sig som SQ-10-manualen säger.
+// g++ -O2 -std=c++17 -Isrc tests/motor_test.cpp -o motor_test && ./motor_test
+#include "Motor.h"
+#include <cstdio>
+#include <vector>
+
+using namespace kugge;
+static int fel = 0;
+#define KOLLA(c, msg) do { if (! (c)) { std::printf ("FEL: %s\n", msg); ++fel; } else std::printf ("ok: %s\n", msg); } while (0)
+
+// Kör motorn i n sampel och samlar stegen som nåddes.
+static std::vector<int> kor (Motor& m, const Panel& p, long n, double sr = 48000.0)
+{
+    std::vector<int> s;
+    for (long i = 0; i < n; ++i) if (m.tick (p)) s.push_back (m.position());
+    (void) sr;
+    return s;
+}
+
+int main()
+{
+    const double sr = 48000.0;
+    Panel p;
+    p.synk = true; p.bpm = 120.0; p.speed = 0.7f;   // index 5 = 1/16 -> 8 steg i sekunden
+    for (int i = 0; i < kSteps; ++i) { p.a[(size_t) i] = 0.5f + 0.01f * i; p.b[(size_t) i] = 0.2f; p.c[(size_t) i] = i / 11.0f; }
+
+    // b KONTINUERLIGT: 12 steg och sedan steg 1 igen
+    {
+        Motor m; m.prepare (sr); p.mode = Kontinuerligt;
+        m.startStop (p);
+        auto s = kor (m, p, (long) (sr * 2.0));   // 2 s = 16 steg
+        KOLLA (s.size() == 16, "kontinuerligt: 16 steg på 2 s vid 1/16 och 120 BPM");
+        KOLLA (s.size() >= 14 && s[0] == 0 && s[11] == 11 && s[12] == 0, "kontinuerligt: 1..12 och sedan 1 igen");
+        m.startStop (p);
+        KOLLA (! m.isRunning() && m.position() == 0, "START/STOP igen stoppar och nollställer");
+    }
+
+    // RESET-kabel från steg 9: slingan blir 8 steg
+    {
+        Motor m; m.prepare (sr); p.mode = Kontinuerligt; p.resetStep = 9;
+        m.startStop (p);
+        auto s = kor (m, p, (long) (sr * 2.0));
+        bool ok = s.size() == 16;
+        for (size_t i = 0; i < s.size(); ++i) if (s[i] != (int) (i % 8)) ok = false;
+        KOLLA (ok, "kabel från TRIG OUT 9 till RESET IN: slingan är steg 1..8");
+        p.resetStep = 0;
+    }
+
+    // c EN GÅNG: ett varv, sedan stannar den och nollställs
+    {
+        Motor m; m.prepare (sr); p.mode = EnGang;
+        m.startStop (p);
+        auto s = kor (m, p, (long) (sr * 3.0));
+        KOLLA (s.size() == 12, "en gång: exakt 12 steg");
+        KOLLA (! m.isRunning() && m.position() == 0, "en gång: stannar och nollställer vid sista steget");
+    }
+
+    // a STEGAT: klockan gör inget, bara STEP flyttar
+    {
+        Motor m; m.prepare (sr); p.mode = Stegat;
+        m.startStop (p);
+        auto s = kor (m, p, (long) sr);
+        KOLLA (s.empty(), "stegat: START/STOP och klockan flyttar inget");
+        int n = 0;
+        for (int k = 0; k < 14; ++k) { m.step (p); n += (int) kor (m, p, 10).size(); }
+        KOLLA (n == 14 && m.position() == 1, "stegat: 14 tryck på STEP = 14 steg, runt till steg 2");
+    }
+
+    // e SERIE KONTINUERLIGT: 24 steg, A1–12 sedan B1–12, C har kvar 12
+    {
+        Motor m; m.prepare (sr); p.mode = SerieKontinuerligt;
+        m.startStop (p);
+        std::vector<float> va, vc;
+        for (long i = 0; i < (long) (sr * 3.5); ++i) if (m.tick (p)) { va.push_back (m.stegA (p, m.position())); vc.push_back (m.voltC()); }
+        KOLLA (va.size() >= 25, "serie: minst 25 steg på 3,5 s");
+        const float a1 = Motor::volt (p.a[0], true, true), b1 = Motor::volt (p.b[0], true, true);
+        KOLLA (std::fabs (va[0] - a1) < 1e-4f && std::fabs (va[12] - b1) < 1e-4f && std::fabs (va[24] - a1) < 1e-4f, "serie: A1..A12, B1..B12, sedan A1");
+        KOLLA (std::fabs (vc[12] - vc[0]) < 1e-4f, "serie: C går sina 12 steg");
+    }
+
+    // ÷2-VOLT: 1 V halverar farten
+    {
+        Panel q = p; q.mode = Kontinuerligt; q.d2In = 1.0f;
+        Motor m; m.prepare (sr); m.startStop (q);
+        auto s = kor (m, q, (long) (sr * 2.0));
+        KOLLA (s.size() == 8, "÷2-VOLT 1 V: halva farten (8 steg på 2 s)");
+        q.d2In = 0.0f; q.x2In = 1.0f;
+        Motor m2; m2.prepare (sr); m2.startStop (q);
+        KOLLA (kor (m2, q, (long) (sr * 2.0)).size() == 32, "×2-VOLT 1 V: dubbla farten (32 steg på 2 s)");
+    }
+
+    // RANGE och spänningar
+    {
+        KOLLA (std::fabs (Motor::volt (1.0f, true, true) - 5.0f) < 1e-5f && std::fabs (Motor::volt (0.0f, true, false) + 1.0f) < 1e-5f, "RANGE: ±5 V och ±1 V");
+        KOLLA (std::fabs (Motor::volt (1.0f, false, true) - 5.0f) < 1e-5f && Motor::volt (0.0f, false, true) == 0.0f, "C: 0 till +5 V");
+    }
+
+    // DUTY: pulsens längd följer ratten
+    {
+        Panel q = p; q.mode = Kontinuerligt; q.duty = 0.0f;
+        Motor m; m.prepare (sr); m.startStop (q);
+        long on = 0; for (long i = 0; i < (long) sr; ++i) { m.tick (q); if (m.gate()) ++on; }
+        q.duty = 1.0f; Motor m2; m2.prepare (sr); m2.startStop (q);
+        long on2 = 0; for (long i = 0; i < (long) sr; ++i) { m2.tick (q); if (m2.gate()) ++on2; }
+        KOLLA (on < on2 / 5 && on2 < (long) sr, "DUTY: kort puls vänster, nästan hela steget höger men bryts vid varje steg");
+    }
+
+    // C styr klockan: höga C-steg ger kortare steg
+    {
+        Panel q = p; q.mode = Kontinuerligt; q.cTill = CGanger2;
+        for (int i = 0; i < kSteps; ++i) q.c[(size_t) i] = (i % 2) ? 0.2f : 0.0f;   // 0 V och 1 V om vartannat
+        Motor m; m.prepare (sr); m.startStop (q);
+        std::vector<long> t; for (long i = 0; i < (long) (sr * 2); ++i) if (m.tick (q)) t.push_back (i);
+        const long d1 = t[2] - t[1], d2 = t[3] - t[2];
+        KOLLA (std::abs (d1 * 2 - d2) < 50 || std::abs (d2 * 2 - d1) < 50, "C -> ×2-VOLT: steg med 1 V på C är hälften så långa");
+    }
+
+    std::printf (fel ? "\n%d FEL\n" : "\nALLT OK\n", fel);
+    return fel ? 1 : 0;
+}
