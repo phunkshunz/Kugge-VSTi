@@ -123,6 +123,8 @@ public:
     void step (const Panel& p) { pendingStep = true; (void) p; }
 
     bool isRunning() const { return running; }
+    // FÖLJ DAW: var i steget DAW:en står när den startar (0..1), så att stegen hamnar på rutnätet
+    void setPhase (double f) { phase = std::clamp (f, 0.0, 0.999999); }
     int  position() const { return pos; }
     int  length (const Panel& p) const { return serie (p.mode) ? 2 * kSteps : kSteps; }
 

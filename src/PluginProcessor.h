@@ -75,7 +75,7 @@ private:
     std::array<std::atomic<float>*, 4> pDest {}, pCC {};
 
     double sr = 48000.0;
-    bool hostWasPlaying = false;
+    bool hostWasPlaying = false, manuell = false;
     int  noteOn = -1, noteCh = 1;          // tonen som ligger just nu
     int  trigOn = -1;
     int64_t trigLeft = 0;

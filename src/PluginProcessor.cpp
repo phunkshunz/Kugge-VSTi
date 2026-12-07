@@ -135,11 +135,14 @@ void KuggeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     if (! licens::upplast().load (std::memory_order_relaxed)) { midi.clear(); return; }
 
     // DAW:ens tempo och transport
-    bool playing = false;
+    bool playing = false, harVard = false;
+    double ppqNu = 0.0;
     if (auto* ph = getPlayHead())
         if (auto pos = ph->getPosition())
         {
+            harVard = true;
             if (auto b = pos->getBpm()) panel.bpm = *b;
+            if (auto q = pos->getPpqPosition()) ppqNu = *q;
             playing = pos->getIsPlaying();
         }
 
@@ -151,10 +154,23 @@ void KuggeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     if (midiSteg) for (const auto m : in) if (m.getMessage().isNoteOn() && nStep < stepAt.size()) stepAt[nStep++] = m.samplePosition;
 
     // Knapparna och DAW:en
-    if (reqStartStop.exchange (false)) motor.startStop (panel);
-    if (pVard->load() > 0.5f && playing != hostWasPlaying)
+    if (reqStartStop.exchange (false)) { motor.startStop (panel); manuell = motor.isRunning() && ! playing; }   // START för hand när DAW:en står: får köra
+    // FÖLJ DAW: DAW:en bestämmer helt. Spelar den inte, står KUGGE still (kollas varje block, inte bara
+    // när play ändras, så att den aldrig kan fortsätta rulla i bakgrunden). Vid start låses stegen till rutnätet.
+    if (pVard->load() > 0.5f && harVard)
     {
-        if (playing) motor.start (panel); else motor.stop (panel);
+        if (playing) manuell = false;
+        if (playing && ! motor.isRunning())
+        {
+            motor.start (panel);
+            if (panel.synk)
+            {
+                const double steg = kSynkSlag[synkIndex (panel.speed)];
+                const double f = ppqNu / steg;
+                motor.setPhase (f - std::floor (f));
+            }
+        }
+        else if (! playing && motor.isRunning() && (! manuell || hostWasPlaying)) { motor.stop (panel); manuell = false; }
     }
     hostWasPlaying = playing;
     if (reqStep.exchange (false)) motor.step (panel);

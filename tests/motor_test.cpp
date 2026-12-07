@@ -115,6 +115,16 @@ int main()
         KOLLA (std::abs (d1 * 2 - d2) < 50 || std::abs (d2 * 2 - d1) < 50, "C -> ×2-VOLT: steg med 1 V på C är hälften så långa");
     }
 
+    // FÖLJ DAW: start mitt i ett steg, nästa steg ska komma på rutnätet
+    {
+        Panel q = p; q.mode = Kontinuerligt;
+        Motor m; m.prepare (sr); m.start (q); m.setPhase (0.5);   // halvvägs in i en 1/16
+        std::vector<long> t; for (long i = 0; i < (long) sr; ++i) if (m.tick (q)) t.push_back (i);
+        KOLLA (t.size() >= 3 && t[0] == 0 && std::abs (t[1] - 3000) <= 2 && std::abs (t[2] - 9000) <= 2, "FÖLJ DAW: start mitt i ett steg, nästa steg på rutnätet");
+        m.stop (q);
+        KOLLA (! m.isRunning() && kor (m, q, (long) sr).empty(), "FÖLJ DAW: stopp = står helt still");
+    }
+
     // ---------------------------------------------------------------- MASKINHALLEN-EXTRA
     // Allt på standard = exakt som originalet (redan testat ovan). Här testas extrafunktionerna.
 
