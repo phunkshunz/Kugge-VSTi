@@ -8,7 +8,8 @@ MASKINHALLEN · en analog stegsekvenser byggd efter Korg SQ-10-manualen (1978).
 - Spänningsstyrd klocka: SPEED, LIN IN, ×2/V, ÷2/V, och kanal C kan styra stegavståndet
 - DUTY, PORTAMENTO A/B, RANGE ±1/±5 V, mixer A+B
 - MIDI ut: varje kanal till ton, CC, pitchbend eller velocity. TRIG OUT per steg som egen MIDI-ton
-- Inbyggd röst så att den låter direkt: A styr tonen, B filtret, C volymen
+- 32 presets (MINIMAL, TECHNO, ELECTRO, SQ-10) och SLUMP per rad
+- En ren sekvenser: inget eget ljud, allt går ut som MIDI
 
 Motorn (`src/Motor.h`) har ingen JUCE och testas mot manualen i `tests/motor_test.cpp`.
 Licensnycklarna finns inte i repot, bara hashar i `src/LicensPool.h`.

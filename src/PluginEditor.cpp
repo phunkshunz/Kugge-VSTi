@@ -65,12 +65,6 @@ KuggeEditor::KuggeEditor (KuggeProcessor& p) : AudioProcessorEditor (&p), proc (
     trigNot.attach (s, "trignot", juce::String::fromUTF8 ("TRIG-TON"));
     trigNot.slider.textFromValueFunction = [] (double v) { return juce::MidiMessage::getMidiNoteName (juce::roundToInt (v), true, true, 3); };
     trigKanal.attach (s, "trigkanal", juce::String::fromUTF8 ("TRIG-KANAL"));
-    vag.attach (s, "vag", juce::String::fromUTF8 ("SÅG / FYRKANT"));
-    cut.attach (s, "cut", juce::String::fromUTF8 ("CUTOFF"));
-    reso.attach (s, "reso", juce::String::fromUTF8 ("PEAK"));
-    bcut.attach (s, "bcut", juce::String::fromUTF8 ("B → FILTER"));
-    cvol.attach (s, "cvol", juce::String::fromUTF8 ("C → VCA"));
-    vol.attach (s, "vol", juce::String::fromUTF8 ("VOLYM"));
     kall.attach (s, "kall", juce::String::fromUTF8 ("KALLSTART"));
     vaxB.attach (s, "vaxelB", juce::String::fromUTF8 ("VÄXEL B"));
     vaxC.attach (s, "vaxelC", juce::String::fromUTF8 ("VÄXEL C"));
@@ -87,7 +81,7 @@ KuggeEditor::KuggeEditor (KuggeProcessor& p) : AudioProcessorEditor (&p), proc (
     for (int k = 0; k < 4; ++k) ccKnob[(size_t) k].attach (s, juce::String ("cc") + chn[k], juce::String::fromUTF8 (chnNamn[k]));
 
     for (auto* k : { &speed, &mode, &portA, &portB, &duty, &lin, &x2, &d2, &grund, &kanal, &trigNot, &trigKanal,
-                     &vag, &cut, &reso, &bcut, &cvol, &vol, &kall, &vaxB, &vaxC, &langB, &langC, &ccKnob[0], &ccKnob[1], &ccKnob[2], &ccKnob[3] })
+                     &kall, &vaxB, &vaxC, &langB, &langC, &ccKnob[0], &ccKnob[1], &ccKnob[2], &ccKnob[3] })
         addAndMakeVisible (*k);
 
     startStop.onClick = [this] { proc.reqStartStop.store (true); };
@@ -101,8 +95,8 @@ KuggeEditor::KuggeEditor (KuggeProcessor& p) : AudioProcessorEditor (&p), proc (
                      T { &range, "range5", &rangeAtt, "RANGE: ±1 V (en oktav åt varje håll) eller ±5 V för kanal A och B." },
                      T { &vard, "vard", &vardAtt, "FÖLJ DAW: sekvensen startar och stoppar med DAW:ens play." },
                      T { &midiSteg, "midisteg", &midiStegAtt, "MIDI STEG: varje MIDI-ton in flyttar sekvensen ett steg, som STEP-ingången på originalet." },
-                     T { &navBtn, "nav", &navAtt, "NAV: följ låtmotorn i KOLV, BETONG eller STÄLLVERKET. KUGGE tystnar i intro och break och filtret lyfter mot droppet." },
-                     T { &rost, "rost", &rostAtt, "RÖST: den inbyggda synten. A styr tonen, B filtret, C volymen. Stäng av när du skickar MIDI till en egen synt." } })
+                     T { &navBtn, "nav", &navAtt, "NAV: följ låtmotorn i KOLV, BETONG eller STÄLLVERKET. KUGGE tystnar i intro och break." }
+ })
     {
         t.b->setClickingTogglesState (true);
         t.b->setTooltip (sprak::trU (t.tip));
@@ -116,7 +110,23 @@ KuggeEditor::KuggeEditor (KuggeProcessor& p) : AudioProcessorEditor (&p), proc (
 
     startStop.setButtonText ("START / STOP"); stepBtn.setButtonText ("STEP");
     synk.setButtonText ("SYNK"); range.setButtonText ("RANGE 5V"); vard.setButtonText (juce::String::fromUTF8 ("FÖLJ DAW"));
-    midiSteg.setButtonText ("MIDI STEG"); rost.setButtonText (juce::String::fromUTF8 ("RÖST")); navBtn.setButtonText ("NAV");
+    midiSteg.setButtonText ("MIDI STEG"); navBtn.setButtonText ("NAV");
+
+    // presets och SLUMP
+    addAndMakeVisible (presetBox);
+    presetBox.onChange = [this] { const int i = presetBox.getSelectedId() - 1; if (i >= 0 && i != proc.currentPreset) proc.applyPreset (i); };
+    prevBtn.onClick = [this] { proc.applyPreset ((proc.currentPreset + (int) kugge::presets().size() - 1) % (int) kugge::presets().size()); visaPreset(); };
+    nextBtn.onClick = [this] { proc.applyPreset ((proc.currentPreset + 1) % (int) kugge::presets().size()); visaPreset(); };
+    diceSlap.setButtonText (juce::String::fromUTF8 ("SLÄP"));
+    diceAll.setButtonText ("ALLT");
+    diceA.onClick = [this] { proc.slumpa (KuggeProcessor::SlumpA); };
+    diceB.onClick = [this] { proc.slumpa (KuggeProcessor::SlumpB); };
+    diceC.onClick = [this] { proc.slumpa (KuggeProcessor::SlumpC); };
+    diceSlap.onClick = [this] { proc.slumpa (KuggeProcessor::SlumpSlap); };
+    diceAll.onClick = [this] { proc.slumpa (KuggeProcessor::SlumpAllt); };
+    diceAll.setColour (juce::TextButton::buttonColourId, sodiumDk);
+    diceAll.setTooltip (sprak::trU ("SLUMP: nytt mönster i alla rader. Tonerna tas ur en technoskala, så det låter musik direkt."));
+    for (auto* b : { &prevBtn, &nextBtn, &diceA, &diceB, &diceC, &diceSlap, &diceAll }) addAndMakeVisible (*b);
 
     spraket.onClick = [this] { sprak::sattEngelska (! sprak::engelska()); texter(); };
     addAndMakeVisible (spraket);
@@ -149,13 +159,26 @@ void KuggeEditor::texter()
     };
     fyll (ctill, { "C OUT: ingen kabel", "C OUT → LIN IN", "C OUT → ×2 / V", "C OUT → ÷2 / V" });
     for (auto& d : dest) fyll (d, { "AV", "TON", "CC", "BEND", "VEL" });
-    for (auto* b : { &synk, &range, &vard, &midiSteg, &rost, &navBtn, &startStop, &stepBtn })
+    for (auto* b : { &synk, &range, &vard, &midiSteg, &navBtn, &startStop, &stepBtn })
     {
         static std::map<juce::Button*, juce::String> orig;
         if (orig.find (b) == orig.end()) orig[b] = b->getButtonText();
         b->setButtonText (sprak::tr (orig[b]));
     }
     for (auto& t : trigBtn) t.setButtonText ("MIDI");
+    diceAll.setButtonText (sprak::trU ("ALLT"));
+    presetBox.clear (juce::dontSendNotification);
+    {
+        juce::String grupp;
+        const auto& ps = kugge::presets();
+        for (int i = 0; i < (int) ps.size(); ++i)
+        {
+            const auto g = juce::String::fromUTF8 (ps[(size_t) i].grupp);
+            if (g != grupp) { presetBox.addSectionHeading (g); grupp = g; }
+            presetBox.addItem (juce::String::fromUTF8 (ps[(size_t) i].namn), i + 1);
+        }
+    }
+    visaPreset();
     ruta.texter();
     repaint();
 }
@@ -227,7 +250,7 @@ void KuggeEditor::resized()
     {
         auto c = bottom;
         klockaYta = c.removeFromLeft (320); c.removeFromLeft (10);
-        rostYta = c.removeFromRight (380); c.removeFromRight (10);
+        presetYta = c.removeFromRight (380); c.removeFromRight (10);
         utYta = c;
 
         auto k = klockaYta.reduced (12, 28);
@@ -256,14 +279,22 @@ void KuggeEditor::resized()
         (void) uTop2;
         for (auto* kn : { &grund, &kanal, &trigNot, &trigKanal }) { kn->setBounds (uk2.removeFromLeft (uw)); }
 
-        auto rr = rostYta.reduced (12, 28);
-        rost.setBounds (rostYta.getRight() - 84, rostYta.getY() + 6, 72, 20);
-        auto r1 = rr.removeFromTop (62);
-        const int rw = r1.getWidth() / 4;
-        vag.setBounds (r1.removeFromLeft (rw)); cut.setBounds (r1.removeFromLeft (rw)); reso.setBounds (r1.removeFromLeft (rw)); vol.setBounds (r1);
-        rr.removeFromTop (6);
-        auto r2 = rr.removeFromTop (62);
-        bcut.setBounds (r2.removeFromLeft (rw)); cvol.setBounds (r2.removeFromLeft (rw)); kall.setBounds (r2.removeFromLeft (rw * 2));
+        auto rr = presetYta.reduced (12, 28);
+        auto pl = rr.removeFromTop (26);
+        prevBtn.setBounds (pl.removeFromLeft (28)); pl.removeFromLeft (4);
+        nextBtn.setBounds (pl.removeFromRight (28)); pl.removeFromRight (4);
+        presetBox.setBounds (pl);
+        rr.removeFromTop (12);
+        auto under = rr;
+        kall.setBounds (under.removeFromRight (86));
+        under.removeFromRight (8);
+        slumpYta = under.withTrimmedTop (0);
+        auto d1 = under.removeFromTop (14); (void) d1;   // rubriken SLUMP
+        auto d2 = under.removeFromTop (30);
+        const int dw = d2.getWidth() / 4;
+        for (auto* b : { &diceA, &diceB, &diceC, &diceSlap }) b->setBounds (d2.removeFromLeft (dw).reduced (2, 0));
+        under.removeFromTop (6);
+        diceAll.setBounds (under.removeFromTop (30).reduced (2, 0));
     }
 
     about.setBounds (getLocalBounds());
@@ -337,7 +368,10 @@ void KuggeEditor::paint (juce::Graphics& g)
     drawPanel (g, rows, juce::String::fromUTF8 ("SEKVENS"), {});
     drawPanel (g, klockaYta, juce::String::fromUTF8 ("KLOCKA IN"), "");
     drawPanel (g, utYta, juce::String::fromUTF8 ("MIDI UT"), "");
-    drawPanel (g, rostYta, juce::String::fromUTF8 ("RÖST"), "");
+    drawPanel (g, presetYta, juce::String::fromUTF8 ("PRESETS"), {});
+    g.setColour (muted);
+    g.setFont (juce::FontOptions (9.5f, juce::Font::bold));
+    { auto sy = slumpYta; g.drawText (sprak::trU ("SLUMP"), sy.removeFromTop (12).translated (2, 0), juce::Justification::centredLeft); }
 
     const int pos = proc.livePos.load();
     const int m = (int) proc.apvts.getRawParameterValue ("mode")->load();
@@ -502,4 +536,9 @@ void KuggeEditor::timerCallback()
     const bool run = proc.liveRunning.load();
     if (pos != lastPos || run != lastRun || proc.liveGate.load()) { lastPos = pos; lastRun = run; repaint (left); repaint (rows); }
     startStop.setToggleState (run, juce::dontSendNotification);
+}
+
+void KuggeEditor::visaPreset()
+{
+    presetBox.setSelectedId (proc.currentPreset + 1, juce::dontSendNotification);
 }

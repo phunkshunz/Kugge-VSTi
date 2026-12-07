@@ -52,7 +52,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout KuggeProcessor::layout()
     l.add (std::make_unique<APC> (juce::ParameterID { "vaxelC", 1 }, "VAXEL C", vx, 0));
     l.add (std::make_unique<API> (juce::ParameterID { "langdB", 1 }, "LANGD B", 1, kSteps, kSteps));
     l.add (std::make_unique<API> (juce::ParameterID { "langdC", 1 }, "LANGD C", 1, kSteps, kSteps));
-    // NAV: följ låtmotorn i KOLV/BETONG/STÄLLVERKET. Tyst i intro och break, filtret lyfter mot droppet.
+    // NAV: följ låtmotorn i KOLV/BETONG/STÄLLVERKET. Tyst i intro och break.
     l.add (std::make_unique<APB> (juce::ParameterID { "nav", 1 }, "NAV", false));
     l.add (std::make_unique<APF> (juce::ParameterID { "kall", 1 }, "KALLSTART", juce::NormalisableRange<float> (0, 1), 0.0f, juce::AudioParameterFloatAttributes().withStringFromValueFunction (pct)));
 
@@ -71,14 +71,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout KuggeProcessor::layout()
     l.add (std::make_unique<API> (juce::ParameterID { "trignot", 1 }, "TRIG-TON", 0, 115, 36));
     l.add (std::make_unique<API> (juce::ParameterID { "trigkanal", 1 }, "TRIG-KANAL", 1, 16, 10));
 
-    // inbyggd röst
-    l.add (std::make_unique<APB> (juce::ParameterID { "rost", 1 }, "ROST", true));
-    l.add (std::make_unique<APF> (juce::ParameterID { "vag", 1 }, "VAG", juce::NormalisableRange<float> (0, 1), 0.0f, juce::AudioParameterFloatAttributes().withStringFromValueFunction (pct)));
-    l.add (std::make_unique<APF> (juce::ParameterID { "cut", 1 }, "CUTOFF", juce::NormalisableRange<float> (0, 1), 0.45f, juce::AudioParameterFloatAttributes().withStringFromValueFunction (pct)));
-    l.add (std::make_unique<APF> (juce::ParameterID { "reso", 1 }, "PEAK", juce::NormalisableRange<float> (0, 1), 0.35f, juce::AudioParameterFloatAttributes().withStringFromValueFunction (pct)));
-    l.add (std::make_unique<APF> (juce::ParameterID { "bcut", 1 }, "B TILL FILTER", juce::NormalisableRange<float> (0, 1), 0.5f, juce::AudioParameterFloatAttributes().withStringFromValueFunction (pct)));
-    l.add (std::make_unique<APF> (juce::ParameterID { "cvol", 1 }, "C TILL VCA", juce::NormalisableRange<float> (0, 1), 0.5f, juce::AudioParameterFloatAttributes().withStringFromValueFunction (pct)));
-    l.add (std::make_unique<APF> (juce::ParameterID { "vol", 1 }, "VOLYM", juce::NormalisableRange<float> (0, 1), 0.7f, juce::AudioParameterFloatAttributes().withStringFromValueFunction (pct)));
     return l;
 }
 
@@ -93,7 +85,6 @@ KuggeProcessor::KuggeProcessor()
     pLin = get ("lin"); pX2 = get ("x2"); pD2 = get ("d2"); pCTill = get ("ctill"); pDuty = get ("duty");
     pPortA = get ("portA"); pPortB = get ("portB"); pRange = get ("range5"); pVard = get ("vard"); pMidiSteg = get ("midisteg");
     pGrund = get ("grund"); pKanal = get ("kanal"); pTrigNot = get ("trignot"); pTrigKanal = get ("trigkanal");
-    pRostPa = get ("rost"); pVag = get ("vag"); pCut = get ("cut"); pReso = get ("reso"); pBCut = get ("bcut"); pCVol = get ("cvol"); pVol = get ("vol");
     const char* chn[] = { "A", "B", "C", "AB" };
     for (int k = 0; k < 4; ++k) { pDest[(size_t) k] = get (juce::String ("dest") + chn[k]); pCC[(size_t) k] = get (juce::String ("cc") + chn[k]); }
     licens::kontrollera();
@@ -108,7 +99,6 @@ void KuggeProcessor::prepareToPlay (double sampleRate, int)
 {
     sr = sampleRate;
     motor.prepare (sr);
-    rost.prepare (sr);
     nav.open();
     noteOn = -1; trigOn = -1; lastCC.fill (-1); lastBend = -100000; portSent = false;
 }
@@ -132,7 +122,6 @@ void KuggeProcessor::readPanel()
     panel.duty = pDuty->load();
     panel.portA = pPortA->load(); panel.portB = pPortB->load();
     panel.range5 = pRange->load() > 0.5f;
-    rp.vag = pVag->load(); rp.cutoff = pCut->load(); rp.reso = pReso->load(); rp.bCut = pBCut->load(); rp.cVol = pCVol->load(); rp.vol = pVol->load();
 }
 
 void KuggeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
@@ -173,7 +162,6 @@ void KuggeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     const int ch = (int) pKanal->load();
     const int trigCh = (int) pTrigKanal->load();
     const int grund = (int) pGrund->load();
-    const bool rostPa = pRostPa->load() > 0.5f;
     std::array<int, 4> dest {};
     for (int k = 0; k < 4; ++k) dest[(size_t) k] = (int) pDest[(size_t) k]->load();
     const float range = panel.range5 ? 5.0f : 1.0f;
@@ -184,7 +172,6 @@ void KuggeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     {
         navM.update (nav, juce::Time::currentTimeMillis(), (double) n / sr);
         tyst = navM.active && (navM.fas == mh::FasIntro || navM.fas == mh::FasBreak);
-        rp.cutoff = juce::jlimit (0.0f, 1.0f, rp.cutoff + 0.3f * navM.lift + 0.15f * navM.drop - 0.1f * navM.brk);
     }
 
     auto voltFor = [&] (int k) -> float {
@@ -204,8 +191,6 @@ void KuggeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         midi.addEvent (juce::MidiMessage::controllerEvent (ch, 65, panel.portA > 0.005f ? 127 : 0), 0);
     }
 
-    auto* L = buffer.getWritePointer (0);
-    auto* R = buffer.getNumChannels() > 1 ? buffer.getWritePointer (1) : nullptr;
     size_t si = 0;
     bool wasGate = motor.gate();
 
@@ -267,12 +252,6 @@ void KuggeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
             }
         }
 
-        // inbyggd röst: A till tonhöjd (glider med PORT-A), B till filtret, C till volymen
-        if (rostPa)
-        {
-            const float smp = rost.render (rp, (double) grund + (double) motor.utA (panel) * 12.0, motor.utB (panel), motor.voltC(), g && ! tyst);
-            L[s] = smp; if (R) R[s] = smp;
-        }
     }
 
     // Stoppad: släpp allt som ligger
@@ -301,3 +280,68 @@ void KuggeProcessor::setStateInformation (const void* data, int size)
 
 juce::AudioProcessorEditor* KuggeProcessor::createEditor() { return new KuggeEditor (*this); }
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new KuggeProcessor(); }
+
+// ---------------------------------------------------------------- presets och SLUMP
+const juce::String KuggeProcessor::getProgramName (int i)
+{
+    const auto& ps = presets();
+    if (i < 0 || i >= (int) ps.size()) return {};
+    return juce::String::fromUTF8 (ps[(size_t) i].grupp) + " · " + juce::String::fromUTF8 (ps[(size_t) i].namn);
+}
+
+static void sattParam (juce::AudioProcessorValueTreeState& s, const juce::String& id, float v)
+{
+    if (auto* prm = s.getParameter (id))
+    {
+        prm->beginChangeGesture();
+        prm->setValueNotifyingHost (prm->convertTo0to1 (v));
+        prm->endChangeGesture();
+    }
+}
+
+void KuggeProcessor::applyPreset (int i)
+{
+    const auto& ps = presets();
+    if (i < 0 || i >= (int) ps.size()) return;
+    currentPreset = i;
+    const auto& p = ps[(size_t) i];
+    auto& s = apvts;
+    sattParam (s, "range5", 0.0f);   // presets är skrivna för ±1 V (en oktav åt varje håll)
+    sattParam (s, "mode", (float) p.mode);
+    sattParam (s, "reset", (float) p.reset);
+    sattParam (s, "speed", ((float) p.speedIdx + 0.5f) / (float) kSynkN);
+    sattParam (s, "synk", 1.0f);
+    sattParam (s, "duty", p.duty); sattParam (s, "portA", p.portA); sattParam (s, "portB", p.portB);
+    sattParam (s, "vaxelB", (float) p.vaxelB); sattParam (s, "langdB", (float) p.langdB);
+    sattParam (s, "vaxelC", (float) p.vaxelC); sattParam (s, "langdC", (float) p.langdC);
+    for (int k = 0; k < kSteps; ++k)
+    {
+        const auto n = juce::String (k + 1);
+        sattParam (s, "a" + n, tonTillRatt (p.ton[(size_t) k]));
+        sattParam (s, "b" + n, p.b[(size_t) k]);
+        sattParam (s, "c" + n, p.c[(size_t) k]);
+        sattParam (s, "slap" + n, p.slap[(size_t) k]);
+        sattParam (s, "k" + n, (p.stepKabel == k + 1) ? (float) KStep : 0.0f);
+    }
+    sattParam (s, "lin", 0.0f); sattParam (s, "x2", 0.0f); sattParam (s, "d2", 0.0f); sattParam (s, "ctill", 0.0f);
+}
+
+void KuggeProcessor::slumpa (int rad)
+{
+    Slump r; r.seed ((uint32_t) juce::Random::getSystemRandom().nextInt());
+    auto& s = apvts;
+    const bool alla = rad == SlumpAllt;
+    for (int k = 0; k < kSteps; ++k)
+    {
+        const auto n = juce::String (k + 1);
+        // A: toner ur skalan, med en del upprepning så att det blir en linje och inte brus
+        if (alla || rad == SlumpA) sattParam (s, "a" + n, tonTillRatt (r.f() < 0.35f ? 0 : slumpTon (r)));
+        // B: mjuk kurva med lite slump (filtersvep)
+        if (alla || rad == SlumpB) sattParam (s, "b" + n, juce::jlimit (0.1f, 0.9f, 0.5f + 0.3f * std::sin ((float) k * 0.6f + r.f() * 6.0f) + (r.f() - 0.5f) * 0.3f));
+        // C: betoning på ettor, ibland ett extra slag
+        if (alla || rad == SlumpC) sattParam (s, "c" + n, (k % 4 == 0) ? 1.0f : (r.f() < 0.25f ? 0.8f : 0.25f + 0.3f * r.f()));
+        // SLÄP: bara på några av offbeatsen
+        if (alla || rad == SlumpSlap) sattParam (s, "slap" + n, (k % 2 == 1 && r.f() < 0.5f) ? 0.15f + 0.5f * r.f() : 0.0f);
+    }
+    if (alla) sattParam (s, "range5", 0.0f);
+}

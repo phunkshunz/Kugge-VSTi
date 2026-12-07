@@ -36,19 +36,22 @@ private:
     std::array<std::unique_ptr<BtnAtt>, kugge::kSteps> trigAtt;
 
     Knob speed, mode, portA, portB, duty, lin, x2, d2, grund, kanal, trigNot, trigKanal;
-    Knob vag, cut, reso, bcut, cvol, vol, kall;
+    Knob kall;
+    juce::ComboBox presetBox;
+    juce::TextButton prevBtn { "<" }, nextBtn { ">" }, diceA { "A" }, diceB { "B" }, diceC { "C" }, diceSlap, diceAll;
+    void visaPreset();
     Knob vaxB, langB, vaxC, langC;
     std::array<Knob, 4> ccKnob;
     juce::TextButton startStop { "START / STOP" }, stepBtn { "STEP" };
-    juce::TextButton synk, range, vard, midiSteg, rost, navBtn;   // texterna sätts i konstruktorn (UTF-8)
-    std::unique_ptr<BtnAtt> synkAtt, rangeAtt, vardAtt, midiStegAtt, rostAtt, navAtt;
+    juce::TextButton synk, range, vard, midiSteg, navBtn;   // texterna sätts i konstruktorn (UTF-8)
+    std::unique_ptr<BtnAtt> synkAtt, rangeAtt, vardAtt, midiStegAtt, navAtt;
     juce::ComboBox ctill;
     std::unique_ptr<BoxAtt> ctillAtt;
     std::array<juce::ComboBox, 4> dest;
     std::array<std::unique_ptr<BoxAtt>, 4> destAtt;
     sprak::Knapp spraket;
 
-    juce::Rectangle<int> header, left, rows, bottom, klockaYta, utYta, rostYta, logoYta;
+    juce::Rectangle<int> header, left, rows, bottom, klockaYta, utYta, presetYta, slumpYta, logoYta;
     int lastPos = -2;
     bool lastRun = false;
 

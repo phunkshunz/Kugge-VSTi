@@ -4,7 +4,7 @@
 #include <array>
 #include <atomic>
 #include "Motor.h"
-#include "Rost.h"
+#include "Presets.h"
 #include "Nav.h"
 
 // Vart en kanal (A, B, C, A+B) skickas som MIDI.
@@ -30,10 +30,16 @@ public:
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 0.0; }
 
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram (int) override {}
-    const juce::String getProgramName (int) override { return {}; }
+    int getNumPrograms() override { return (int) kugge::presets().size(); }
+    int getCurrentProgram() override { return currentPreset; }
+    void setCurrentProgram (int i) override { applyPreset (i); }
+    const juce::String getProgramName (int i) override;
+
+    // Presets och SLUMP (message-tråden)
+    void applyPreset (int i);
+    enum Rad { SlumpA = 0, SlumpB, SlumpC, SlumpSlap, SlumpAllt };
+    void slumpa (int rad);
+    int currentPreset = 0;
     void changeProgramName (int, const juce::String&) override {}
 
     void getStateInformation (juce::MemoryBlock& destData) override;
@@ -56,9 +62,7 @@ private:
     void readPanel();
 
     kugge::Motor motor;
-    kugge::Rost rost;
     kugge::Panel panel;
-    kugge::RostParam rp;
 
     std::array<std::atomic<float>*, kugge::kSteps> pA {}, pB {}, pC {}, pTrig {}, pSlap {}, pKabel {};
     std::atomic<float>* pNav {};
@@ -67,8 +71,7 @@ private:
     std::atomic<float> *pVaxelB {}, *pVaxelC {}, *pLangdB {}, *pLangdC {}, *pKall {};
     std::atomic<float> *pMode {}, *pReset {}, *pSpeed {}, *pSynk {}, *pLin {}, *pX2 {}, *pD2 {}, *pCTill {}, *pDuty {},
                        *pPortA {}, *pPortB {}, *pRange {}, *pVard {}, *pMidiSteg {},
-                       *pGrund {}, *pKanal {}, *pTrigNot {}, *pTrigKanal {},
-                       *pRostPa {}, *pVag {}, *pCut {}, *pReso {}, *pBCut {}, *pCVol {}, *pVol {};
+                       *pGrund {}, *pKanal {}, *pTrigNot {}, *pTrigKanal {};
     std::array<std::atomic<float>*, 4> pDest {}, pCC {};
 
     double sr = 48000.0;
