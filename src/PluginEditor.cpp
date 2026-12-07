@@ -167,6 +167,7 @@ void KuggeEditor::texter()
     }
     for (auto& t : trigBtn) t.setButtonText ("MIDI");
     diceAll.setButtonText (sprak::trU ("ALLT"));
+    diceSlap.setButtonText (sprak::trU ("SLÄP"));
     presetBox.clear (juce::dontSendNotification);
     {
         juce::String grupp;
