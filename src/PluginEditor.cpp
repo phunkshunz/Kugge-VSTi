@@ -334,7 +334,7 @@ void KuggeEditor::paint (juce::Graphics& g)
     }
 
     drawPanel (g, left, juce::String::fromUTF8 ("KLOCKA"), sprak::trU ("SQ-10"));
-    drawPanel (g, rows, juce::String::fromUTF8 ("SEKVENS"), sprak::trU ("3 KANALER × 12 STEG"));
+    drawPanel (g, rows, juce::String::fromUTF8 ("SEKVENS"), {});
     drawPanel (g, klockaYta, juce::String::fromUTF8 ("KLOCKA IN"), "");
     drawPanel (g, utYta, juce::String::fromUTF8 ("MIDI UT"), "");
     drawPanel (g, rostYta, juce::String::fromUTF8 ("RÖST"), "");
@@ -424,7 +424,7 @@ void KuggeEditor::paintOverChildren (juce::Graphics& g)
     // patchkabeln: TRIG OUT från steget till RESET IN, hänger lite som en riktig kabel
     if (about.isVisible() || ruta.isVisible()) return;
     auto kabel = [&g] (juce::Point<float> a, juce::Point<float> b, juce::Colour col) {
-        const float sag = 22.0f + std::abs (a.x - b.x) * 0.07f;
+        const float sag = 10.0f + std::abs (a.x - b.x) * 0.025f;
         juce::Path cable;
         cable.startNewSubPath (a);
         cable.cubicTo (a.x, a.y + sag, b.x, b.y + sag, b.x, b.y);
