@@ -66,3 +66,13 @@ target_link_libraries(Kugge
 if(MSVC)
     target_compile_options(Kugge PRIVATE /utf-8 /bigobj)
 endif()
+
+# Panelbild: cmake -B build -DKUGGE_SNAPSHOT=ON
+option(KUGGE_SNAPSHOT "Bygg verktyget som ritar panelen" OFF)
+if(KUGGE_SNAPSHOT)
+    juce_add_console_app(KuggeSnapshot PRODUCT_NAME "KuggeSnapshot")
+    target_sources(KuggeSnapshot PRIVATE tests/gui_snapshot.cpp src/PluginProcessor.cpp src/PluginEditor.cpp)
+    target_compile_definitions(KuggeSnapshot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_STANDALONE_APPLICATION=0
+        JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0 JUCE_USE_XRENDER=0 JUCE_USE_XSHM=0 JUCE_ALSA=0 JUCE_JACK=0)
+    target_link_libraries(KuggeSnapshot PRIVATE juce::juce_audio_utils juce::juce_dsp PUBLIC juce::juce_recommended_config_flags)
+endif()
