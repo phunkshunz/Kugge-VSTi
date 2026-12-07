@@ -1,0 +1,14 @@
+# KUGGE
+
+MASKINHALLEN · en analog stegsekvenser byggd efter Korg SQ-10-manualen (1978).
+
+- 3 kanaler (A, B, C) × 12 steg, max 24 steg när A och B går i serie
+- 6 lägen: a/d stegat, b/e kontinuerligt, c/f en gång (3×12 eller 1×24)
+- RESET-kabel: klicka på ett stegs TRIG OUT så kopplas kabeln till RESET IN och slingan blir kortare
+- Spänningsstyrd klocka: SPEED, LIN IN, ×2/V, ÷2/V, och kanal C kan styra stegavståndet
+- DUTY, PORTAMENTO A/B, RANGE ±1/±5 V, mixer A+B
+- MIDI ut: varje kanal till ton, CC, pitchbend eller velocity. TRIG OUT per steg som egen MIDI-ton
+- Inbyggd röst så att den låter direkt: A styr tonen, B filtret, C volymen
+
+Motorn (`src/Motor.h`) har ingen JUCE och testas mot manualen i `tests/motor_test.cpp`.
+Licensnycklarna finns inte i repot, bara hashar i `src/LicensPool.h`.

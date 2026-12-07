@@ -1,0 +1,111 @@
+name: Bygg KUGGE för macOS, Windows och Linux
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write # behövs för att skapa releaser
+
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Testa motorn mot SQ-10-manualen
+        run: g++ -O2 -std=c++17 -Isrc tests/motor_test.cpp -o motor_test && ./motor_test
+
+  macos:
+    needs: test
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Konfigurera
+        run: >
+          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+      - name: Bygg
+        run: cmake --build build --config Release -j 3
+      - name: Paketera
+        run: |
+          ART=build/Kugge_artefacts/Release
+          mkdir -p dist/KUGGE
+          cp -R "$ART/VST3/KUGGE.vst3" dist/KUGGE/
+          cp -R "$ART/AU/KUGGE.component" dist/KUGGE/
+          cp -R "$ART/Standalone/KUGGE.app" dist/KUGGE/
+          cp scripts/installera.command dist/KUGGE/
+          chmod +x dist/KUGGE/installera.command
+          for b in dist/KUGGE/KUGGE.vst3 dist/KUGGE/KUGGE.component dist/KUGGE/KUGGE.app; do codesign --force --deep --sign - "$b"; done
+          cd dist && ditto -c -k --keepParent KUGGE KUGGE-macOS.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: KUGGE-macOS, path: dist/KUGGE-macOS.zip, retention-days: 5 }
+
+  windows:
+    needs: test
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Konfigurera
+        run: cmake -B build -G "Visual Studio 17 2022" -A x64
+      - name: Bygg
+        run: cmake --build build --config Release --parallel 4
+      - name: Paketera
+        shell: pwsh
+        run: |
+          $ART = "build/Kugge_artefacts/Release"
+          New-Item -ItemType Directory -Force dist/KUGGE | Out-Null
+          Copy-Item -Recurse "$ART/VST3/KUGGE.vst3" dist/KUGGE/
+          Copy-Item "$ART/Standalone/KUGGE.exe" dist/KUGGE/
+          Copy-Item scripts/installera.bat dist/KUGGE/
+          Compress-Archive -Path dist/KUGGE -DestinationPath dist/KUGGE-Windows.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: KUGGE-Windows, path: dist/KUGGE-Windows.zip, retention-days: 5 }
+
+  linux:
+    needs: test
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installera beroenden
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libasound2-dev libjack-jackd2-dev ladspa-sdk libcurl4-openssl-dev libfreetype6-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libglu1-mesa-dev mesa-common-dev xvfb
+      - name: Konfigurera
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Bygg
+        run: cmake --build build --config Release --target Kugge_VST3 Kugge_LV2 Kugge_Standalone -j 4
+      - name: Skärmdump av panelen
+        run: |
+          set +e
+          KUGGE_SKARMDUMP=1 xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'build/Kugge_artefacts/Release/Standalone/KUGGE & sleep 8; import -window root dist-shot.png; kill %1' || true
+          mkdir -p shot && cp dist-shot.png shot/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        with: { name: KUGGE-panel, path: shot/, retention-days: 5, if-no-files-found: ignore }
+      - name: Paketera
+        run: |
+          mkdir -p dist/KUGGE
+          cp -R build/Kugge_artefacts/Release/VST3/*.vst3 dist/KUGGE/
+          cp -R build/Kugge_artefacts/Release/LV2/*.lv2 dist/KUGGE/
+          cp scripts/installera-linux.sh dist/KUGGE/
+          chmod +x dist/KUGGE/installera-linux.sh
+          cd dist && zip -r -y KUGGE-Linux.zip KUGGE
+      - uses: actions/upload-artifact@v4
+        with: { name: KUGGE-Linux, path: dist/KUGGE-Linux.zip, retention-days: 5 }
+
+  release:
+    needs: [macos, windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: bygge-${{ github.run_number }}
+          name: KUGGE bygge ${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          files: |
+            dist/KUGGE-macOS.zip
+            dist/KUGGE-Windows.zip
+            dist/KUGGE-Linux.zip

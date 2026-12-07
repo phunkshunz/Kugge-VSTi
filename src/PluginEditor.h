@@ -1,0 +1,57 @@
+#pragma once
+
+#include "PluginProcessor.h"
+#include "Gui.h"
+#include "Sprak.h"
+#include "Licens.h"
+#include "About.h"
+
+class KuggeEditor : public juce::AudioProcessorEditor, private juce::Timer
+{
+public:
+    explicit KuggeEditor (KuggeProcessor&);
+    ~KuggeEditor() override;
+
+    void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics&) override;
+    void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;
+
+private:
+    void timerCallback() override;
+    void texter();
+    juce::Rectangle<float> jack (int i) const;     // TRIG OUT-jacket för steg i
+    juce::Rectangle<float> resetJack() const;
+
+    using BtnAtt = juce::AudioProcessorValueTreeState::ButtonAttachment;
+    using BoxAtt = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
+
+    KuggeProcessor& proc;
+    ArmLnF lnf;
+
+    std::array<Knob, kugge::kSteps> kA, kB, kC;
+    std::array<juce::TextButton, kugge::kSteps> trigBtn;
+    std::array<std::unique_ptr<BtnAtt>, kugge::kSteps> trigAtt;
+
+    Knob speed, mode, portA, portB, duty, lin, x2, d2, grund, kanal, trigNot, trigKanal;
+    Knob vag, cut, reso, bcut, cvol, vol;
+    std::array<Knob, 4> ccKnob;
+    juce::TextButton startStop { "START / STOP" }, stepBtn { "STEP" };
+    juce::TextButton synk { "SYNK" }, range { "RANGE 5V" }, vard { "FÖLJ DAW" }, midiSteg { "MIDI STEG" }, rost { "RÖST" };
+    std::unique_ptr<BtnAtt> synkAtt, rangeAtt, vardAtt, midiStegAtt, rostAtt;
+    juce::ComboBox ctill;
+    std::unique_ptr<BoxAtt> ctillAtt;
+    std::array<juce::ComboBox, 4> dest;
+    std::array<std::unique_ptr<BoxAtt>, 4> destAtt;
+    sprak::Knapp spraket;
+
+    juce::Rectangle<int> header, left, rows, bottom, klockaYta, utYta, rostYta, logoYta;
+    int lastPos = -2;
+    bool lastRun = false;
+
+    AboutOverlay about { "KUGGE", "SQ-10 STYLE ANALOG SEQUENCER" };
+    licens::Ruta ruta;
+    juce::TooltipWindow tips { this, 600 };
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KuggeEditor)
+};
