@@ -21,6 +21,13 @@
 //  - RANGE ±1 V / ±5 V för A och B (16). C går 0 till +5 V.
 //  - Analog mixer (19): IN 1 + IN 2 = OUT, här som A + B.
 //
+// MASKINHALLEN-EXTRA (allt står på "som originalet" från början):
+//  - VÄXEL: rad B och C kan släppas från A och gå med eget utväxlingsförhållande och egen längd,
+//    så att mönstret rör sig mot takten. LÅST = följer A exakt, som SQ-10.
+//  - SLÄP: en fjärde rad, mikrotiming per steg. Steget kommer lite efter.
+//  - FLER KABLAR: TRIG OUT kan också gå till STEP IN (steget hoppas över) eller START/STOP IN.
+//  - KALLSTART: manualen säger att SQ-10 ska värmas i 10 minuter. Här startar den lite ostämd och hittar tonen.
+//
 // Spänning: A och B är -1..+1 V eller -5..+5 V, C är 0..+5 V. 1 V per oktav när en kanal styr tonhöjd.
 
 #include <algorithm>
@@ -40,6 +47,14 @@ inline int  bas (int mode) { return mode % 3; }   // 0 stegat, 1 kontinuerligt, 
 // Vart kanal C (eller inget) är kopplad på klockan.
 enum CTill { CIngen = 0, CLinear, CGanger2, CDelat2 };
 
+// Kablar från TRIG OUT (utöver RESET).
+enum Kabel { KIngen = 0, KStep, KStartStop };
+
+// VÄXEL: 0 = LÅST (följer A), annars rad B/C stegar med detta förhållande per A-steg.
+constexpr double kVaxel[] = { 1.0, 1.0, 3.0 / 4.0, 2.0 / 3.0, 1.0 / 2.0, 5.0 / 4.0, 4.0 / 3.0, 3.0 / 2.0, 2.0 };
+constexpr const char* kVaxelNamn[] = { "LÅST", "1:1", "3:4", "2:3", "1:2", "5:4", "4:3", "3:2", "2:1" };
+constexpr int kVaxelN = 9;
+
 struct Panel
 {
     std::array<float, kSteps> a {}, b {}, c {};   // rattarna 0..1 (A och B: 0.5 = 0 V)
@@ -53,6 +68,13 @@ struct Panel
     float duty = 0.5f;            // DUTY 0..1
     float portA = 0.0f, portB = 0.0f;
     bool  range5 = true;          // RANGE: true = ±5 V, false = ±1 V
+
+    // MASKINHALLEN-EXTRA
+    std::array<float, kSteps> slap {};   // SLÄP per steg 0..1 (0 = rakt)
+    std::array<int, kSteps> kabel {};    // KIngen / KStep / KStartStop per TRIG OUT
+    int   vaxelB = 0, vaxelC = 0;        // index i kVaxel
+    int   langdB = kSteps, langdC = kSteps;
+    float kall = 0.0f;                   // KALLSTART 0..1
 
     // Klockan i en DAW: synkad mot värdens tempo. SPEED väljer då steglängd i stället för Hz.
     bool  synk = true;
@@ -83,6 +105,7 @@ public:
     {
         pos = 0; phase = 0.0; running = false; gateLeft = 0; gateLen = 0;
         outA = targetA = 0.0f; outB = targetB = 0.0f; started = false;
+        posB = posC = 0; accB = accC = 0.0; emitIn = -1; tid = 0.0;
     }
 
     // ---------------------------------------------------------------- kontroller (manualens 5, 6, 7, 8)
@@ -122,9 +145,15 @@ public:
     float stegB (const Panel& p, int at) const
     {
         if (serie (p.mode)) return stegA (p, at);
-        return volt (p.b[(size_t) (at % kSteps)], true, p.range5);
+        return volt (p.b[(size_t) (radB (p, at) % kSteps)], true, p.range5);
     }
-    float stegC (const Panel& p, int at) const { return volt (p.c[(size_t) (at % kSteps)], false, p.range5); }
+    float stegC (const Panel& p, int at) const { return volt (p.c[(size_t) (radC (p, at) % kSteps)], false, p.range5); }
+
+    // Vilket steg rad B och C står på. LÅST = samma som A.
+    int radB (const Panel& p, int at) const { return (p.vaxelB == 0 || serie (p.mode)) ? at % kSteps : posB; }
+    int radC (const Panel& p, int at) const { return p.vaxelC == 0 ? at % kSteps : posC; }
+    int posRadB (const Panel& p) const { return radB (p, pos); }
+    int posRadC (const Panel& p) const { return radC (p, pos); }
 
     float voltA() const { return outA; }
     float voltB() const { return outB; }
@@ -135,14 +164,15 @@ public:
     // Returnerar true när ett nytt steg nåddes (TRIG OUT för steget = (pos % 12) + 1).
     bool tick (const Panel& p)
     {
-        bool advanced = false;
+        bool nytt = false;   // ett nytt steg nåddes (logiskt)
+        tid += 1.0 / sr;
 
         if (running && bas (p.mode) != 0)
         {
             if (! started)
             {
                 // första steget spelas direkt när man trycker START
-                started = true; pos = 0; advanced = true;
+                started = true; pos = 0; posB = posC = 0; accB = accC = 0.0; nytt = true;
             }
             else
             {
@@ -150,7 +180,7 @@ public:
                 if (phase >= 1.0)
                 {
                     phase -= std::floor (phase);
-                    advanced = framat (p);
+                    nytt = framat (p);
                 }
             }
         }
@@ -158,9 +188,20 @@ public:
         if (pendingStep)
         {
             pendingStep = false;
-            if (! started && ! running) { started = true; pos = 0; advanced = true; }
-            else advanced = framat (p) || advanced;
+            if (! started && ! running) { started = true; pos = 0; posB = posC = 0; accB = accC = 0.0; nytt = true; }
+            else nytt = framat (p) || nytt;
         }
+
+        // SLÄP: steget kommer lite efter (högst 45 % av steget, så det aldrig krockar med nästa)
+        bool advanced = false;
+        if (nytt)
+        {
+            if (emitIn >= 0) advanced = true;   // ett släpat steg som inte hunnit komma: släpp det nu
+            const double stepSamples = sr / std::max (0.01, stepHz (p));
+            const int64_t d = (int64_t) (std::clamp (p.slap[(size_t) (pos % kSteps)], 0.0f, 1.0f) * 0.45 * stepSamples);
+            if (d > 0) emitIn = d; else { emitIn = -1; advanced = true; }
+        }
+        else if (emitIn > 0 && --emitIn == 0) { emitIn = -1; advanced = true; }
 
         if (advanced)
         {
@@ -177,6 +218,20 @@ public:
         outA = glid (outA, targetA, p.portA);
         outB = glid (outB, targetB, p.portB);
         return advanced;
+    }
+
+    // Spänningen ut med KALLSTART: ostämd när den är kall, hittar tonen efter en halv minut. Lite glapp blir kvar.
+    float utA (const Panel& p) const { return outA + drift (p, 0); }
+    float utB (const Panel& p) const { return outB + drift (p, 1); }
+
+    float drift (const Panel& p, int k) const
+    {
+        if (p.kall <= 0.0f) return 0.0f;
+        const double t = tid, o = k * 1.37;
+        const double n1 = 0.6 * std::sin (0.23 * t + o) + 0.4 * std::sin (0.071 * t + 2.0 * o + 1.0);
+        const double n2 = 0.5 * std::sin (1.9 * t + o) + 0.5 * std::sin (0.61 * t + 3.1 * o);
+        const double varm = std::exp (-t / 30.0);
+        return (float) (p.kall * (0.25 * varm * (1.0 + n1) + 0.015 * n2));
     }
 
     // Klockans fart i steg per sekund, med klockingångarna och ev. kanal C.
@@ -198,27 +253,54 @@ private:
     bool framat (const Panel& p)
     {
         const int len = length (p);
-        int next = pos + 1;
+        int next = pos;
 
-        if (next >= len)
+        // Ett varv runt: STEP IN-kablar kan hoppa över steg, men aldrig alla (då står den still)
+        for (int guard = 0; guard < 2 * kSteps + 1; ++guard)
         {
-            if (bas (p.mode) == 2 && running) { running = false; nollstall(); return false; }   // EN GÅNG: stannar och nollställer
-            next = 0;
+            next = next + 1;
+            if (next >= len)
+            {
+                if (bas (p.mode) == 2 && running) { running = false; nollstall(); return false; }   // EN GÅNG: stannar och nollställer
+                next = 0;
+            }
+
+            // RESET-kabeln: TRIG OUT från steg N till RESET IN. När steget nås hoppar sekvensen till steg 1 direkt,
+            // så steg N hörs aldrig. Kabel från steg 9 ger alltså en slinga på 8 steg.
+            if (p.resetStep > 0 && (next % kSteps) == p.resetStep - 1)
+            {
+                if (bas (p.mode) == 2 && running && next != 0) { running = false; nollstall(); return false; }
+                next = 0;
+            }
+
+            const int kab = p.kabel[(size_t) (next % kSteps)];
+            if (kab == KStartStop)
+            {
+                // TRIG OUT till START/STOP IN: som att trycka på knappen när steget nås
+                if (running) { running = false; nollstall(); return false; }
+                if (bas (p.mode) != 0) { running = true; phase = 0.0; started = true; }
+            }
+            if (kab == KStep && next != 0) continue;   // TRIG OUT till STEP IN: steget hoppas över direkt
+            break;
         }
 
-        // RESET-kabeln: TRIG OUT från steg N till RESET IN. När steget nås hoppar sekvensen till steg 1 direkt,
-        // så steg N hörs aldrig. Kabel från steg 9 ger alltså en slinga på 8 steg.
-        if (p.resetStep > 0 && (next % kSteps) == p.resetStep - 1)
-        {
-            if (bas (p.mode) == 2 && running && next != 0) { running = false; nollstall(); return false; }
-            next = 0;
-        }
-
+        const int prev = pos;
         pos = next;
+
+        // VÄXEL: rad B och C stegar med eget förhållande och egen längd (LÅST = följer A)
+        auto vaxla = [&] (int vaxel, int langd, int& rp, double& acc) {
+            if (vaxel <= 0) return;
+            acc += kVaxel[std::clamp (vaxel, 0, kVaxelN - 1)];
+            const int L = std::clamp (langd, 1, kSteps);
+            while (acc >= 1.0) { acc -= 1.0; rp = (rp + 1) % L; }
+        };
+        (void) prev;
+        vaxla (p.vaxelB, p.langdB, posB, accB);
+        vaxla (p.vaxelC, p.langdC, posC, accC);
         return true;
     }
 
-    void nollstall() { pos = 0; phase = 0.0; started = false; gateLeft = 0; }
+    void nollstall() { pos = 0; phase = 0.0; started = false; gateLeft = 0; posB = posC = 0; accB = accC = 0.0; emitIn = -1; }
 
     float glid (float y, float target, float port) const
     {
@@ -231,7 +313,9 @@ private:
     double sr = 48000.0, phase = 0.0;
     int pos = 0;
     bool running = false, started = false, pendingStep = false;
-    int64_t gateLeft = 0, gateLen = 0;
+    int64_t gateLeft = 0, gateLen = 0, emitIn = -1;
+    int posB = 0, posC = 0;
+    double accB = 0.0, accC = 0.0, tid = 0.0;
     float outA = 0.0f, outB = 0.0f, outC = 0.0f, targetA = 0.0f, targetB = 0.0f;
 };
 } // namespace kugge

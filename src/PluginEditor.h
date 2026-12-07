@@ -21,7 +21,9 @@ private:
     void timerCallback() override;
     void texter();
     juce::Rectangle<float> jack (int i) const;     // TRIG OUT-jacket för steg i
-    juce::Rectangle<float> resetJack() const;
+    juce::Rectangle<float> resetJack() const { return inJack (0); }
+    juce::Rectangle<float> inJack (int k) const;   // 0 RESET IN, 1 STEP IN, 2 START/STOP IN
+    void satt (const juce::String& id, int v);
 
     using BtnAtt = juce::AudioProcessorValueTreeState::ButtonAttachment;
     using BoxAtt = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
@@ -29,12 +31,13 @@ private:
     KuggeProcessor& proc;
     ArmLnF lnf;
 
-    std::array<Knob, kugge::kSteps> kA, kB, kC;
+    std::array<Knob, kugge::kSteps> kA, kB, kC, kD;   // kD = SLÄP
     std::array<juce::TextButton, kugge::kSteps> trigBtn;
     std::array<std::unique_ptr<BtnAtt>, kugge::kSteps> trigAtt;
 
     Knob speed, mode, portA, portB, duty, lin, x2, d2, grund, kanal, trigNot, trigKanal;
-    Knob vag, cut, reso, bcut, cvol, vol;
+    Knob vag, cut, reso, bcut, cvol, vol, kall;
+    Knob vaxB, langB, vaxC, langC;
     std::array<Knob, 4> ccKnob;
     juce::TextButton startStop { "START / STOP" }, stepBtn { "STEP" };
     juce::TextButton synk { "SYNK" }, range { "RANGE 5V" }, vard { "FÖLJ DAW" }, midiSteg { "MIDI STEG" }, rost { "RÖST" };

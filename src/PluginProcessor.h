@@ -46,6 +46,7 @@ public:
     // Läses av GUI:t för lamporna.
     std::atomic<int>  livePos { -1 };     // -1 = står still (lamporna släckta, som på originalet)
     std::atomic<bool> liveRunning { false }, liveGate { false };
+    std::atomic<int>  livePosB { 0 }, livePosC { 0 };     // rad B och C (VÄXEL)
 
     static constexpr const char* kDestNames = "Av|Ton|CC|Pitchbend|Velocity";
 
@@ -58,7 +59,8 @@ private:
     kugge::Panel panel;
     kugge::RostParam rp;
 
-    std::array<std::atomic<float>*, kugge::kSteps> pA {}, pB {}, pC {}, pTrig {};
+    std::array<std::atomic<float>*, kugge::kSteps> pA {}, pB {}, pC {}, pTrig {}, pSlap {}, pKabel {};
+    std::atomic<float> *pVaxelB {}, *pVaxelC {}, *pLangdB {}, *pLangdC {}, *pKall {};
     std::atomic<float> *pMode {}, *pReset {}, *pSpeed {}, *pSynk {}, *pLin {}, *pX2 {}, *pD2 {}, *pCTill {}, *pDuty {},
                        *pPortA {}, *pPortB {}, *pRange {}, *pVard {}, *pMidiSteg {},
                        *pGrund {}, *pKanal {}, *pTrigNot {}, *pTrigKanal {},

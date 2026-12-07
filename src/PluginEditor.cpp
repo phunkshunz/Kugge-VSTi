@@ -31,7 +31,10 @@ KuggeEditor::KuggeEditor (KuggeProcessor& p) : AudioProcessorEditor (&p), proc (
         kC[(size_t) i].slider.textFromValueFunction = voltText (false);
         kB[(size_t) i].setAccent (cold);
         kC[(size_t) i].setAccent (concrete);
-        for (auto* k : { &kA[(size_t) i], &kB[(size_t) i], &kC[(size_t) i] }) addAndMakeVisible (*k);
+        kD[(size_t) i].attach (s, "slap" + juce::String (i + 1), {});
+        kD[(size_t) i].slider.textFromValueFunction = [] (double v) { return v < 0.005 ? juce::String ("-") : juce::String (juce::roundToInt (v * 45.0)) + " %"; };
+        kD[(size_t) i].setAccent (sodiumDk);
+        for (auto* k : { &kA[(size_t) i], &kB[(size_t) i], &kC[(size_t) i], &kD[(size_t) i] }) addAndMakeVisible (*k);
 
         auto& t = trigBtn[(size_t) i];
         t.setButtonText ("MIDI");
@@ -68,12 +71,23 @@ KuggeEditor::KuggeEditor (KuggeProcessor& p) : AudioProcessorEditor (&p), proc (
     bcut.attach (s, "bcut", "B → FILTER");
     cvol.attach (s, "cvol", "C → VCA");
     vol.attach (s, "vol", "VOLYM");
+    kall.attach (s, "kall", "KALLSTART");
+    vaxB.attach (s, "vaxelB", "VÄXEL B");
+    vaxC.attach (s, "vaxelC", "VÄXEL C");
+    langB.attach (s, "langdB", "LÄNGD B");
+    langC.attach (s, "langdC", "LÄNGD C");
+    for (auto* k : { &vaxB, &vaxC }) k->slider.textFromValueFunction = [] (double v) { return sprak::trU (kugge::kVaxelNamn[juce::jlimit (0, kugge::kVaxelN - 1, juce::roundToInt (v))]); };
+    for (auto* k : { &vaxB, &langB }) k->setAccent (cold);
+    for (auto* k : { &vaxC, &langC }) k->setAccent (concrete);
+    kall.slider.setTooltip ("KALLSTART: manualen säger att SQ-10 ska värmas upp i 10 minuter. Här startar KUGGE lite ostämd och hittar tonen efter en halv minut. Ratten = hur gammal och sliten maskinen är.");
+    vaxB.slider.setTooltip ("VÄXEL: släpp rad B från A. LÅST = som originalet. Med ett annat förhållande och en egen LÄNGD rör sig mönstret mot takten.");
+    vaxC.slider.setTooltip ("VÄXEL: släpp rad C från A. LÅST = som originalet. Med ett annat förhållande och en egen LÄNGD rör sig mönstret mot takten.");
     const char* chn[] = { "A", "B", "C", "AB" };
     const char* chnNamn[] = { "A CC", "B CC", "C CC", "A+B CC" };
     for (int k = 0; k < 4; ++k) ccKnob[(size_t) k].attach (s, juce::String ("cc") + chn[k], chnNamn[k]);
 
     for (auto* k : { &speed, &mode, &portA, &portB, &duty, &lin, &x2, &d2, &grund, &kanal, &trigNot, &trigKanal,
-                     &vag, &cut, &reso, &bcut, &cvol, &vol, &ccKnob[0], &ccKnob[1], &ccKnob[2], &ccKnob[3] })
+                     &vag, &cut, &reso, &bcut, &cvol, &vol, &kall, &vaxB, &vaxC, &langB, &langC, &ccKnob[0], &ccKnob[1], &ccKnob[2], &ccKnob[3] })
         addAndMakeVisible (*k);
 
     startStop.onClick = [this] { proc.reqStartStop.store (true); };
@@ -112,7 +126,7 @@ KuggeEditor::KuggeEditor (KuggeProcessor& p) : AudioProcessorEditor (&p), proc (
     // bara för skärmdumpen i bygget: visa panelen bakom licensrutan (ljudet är ändå tyst utan nyckel)
     if (juce::SystemStats::getEnvironmentVariable ("KUGGE_SKARMDUMP", {}).isNotEmpty()) ruta.setVisible (false);
 
-    setSize (1210, 640);
+    setSize (1210, 716);
     startTimerHz (30);
 }
 
@@ -173,6 +187,11 @@ void KuggeEditor::resized()
         portA.setBounds (k3.removeFromLeft (w));
         portB.setBounds (k3.removeFromLeft (w));
         duty.setBounds (k3);
+        c.removeFromTop (6);
+        auto k4 = c.removeFromTop (70);
+        const int w4 = k4.getWidth() / 4;
+        vaxB.setBounds (k4.removeFromLeft (w4)); langB.setBounds (k4.removeFromLeft (w4));
+        vaxC.setBounds (k4.removeFromLeft (w4)); langC.setBounds (k4);
     }
 
     // höger: CH-A, CH-B, CH-C och TRIG OUT
@@ -180,7 +199,7 @@ void KuggeEditor::resized()
         auto c = rows.reduced (10, 8);
         c.removeFromLeft (52);                       // kanalnamnen
         const int cw = c.getWidth() / kSteps;
-        auto rowA = c.removeFromTop (100), rowB = c.removeFromTop (100), rowC = c.removeFromTop (86);
+        auto rowA = c.removeFromTop (100), rowB = c.removeFromTop (100), rowC = c.removeFromTop (86), rowD = c.removeFromTop (76);
         auto trig = c;
         for (int i = 0; i < kSteps; ++i)
         {
@@ -188,6 +207,7 @@ void KuggeEditor::resized()
             kA[(size_t) i].setBounds (col (rowA, 18));
             kB[(size_t) i].setBounds (col (rowB, 18));
             kC[(size_t) i].setBounds (col (rowC, 4));
+            kD[(size_t) i].setBounds (col (rowD, 8).reduced (4, 0));
             auto t = trig.withX (trig.getX() + i * cw).withWidth (cw);
             trigBtn[(size_t) i].setBounds (t.removeFromBottom (22).reduced (6, 1));
         }
@@ -229,11 +249,11 @@ void KuggeEditor::resized()
         auto rr = rostYta.reduced (12, 28);
         rost.setBounds (rostYta.getRight() - 84, rostYta.getY() + 6, 72, 20);
         auto r1 = rr.removeFromTop (62);
-        const int rw = r1.getWidth() / 3;
-        vag.setBounds (r1.removeFromLeft (rw)); cut.setBounds (r1.removeFromLeft (rw)); reso.setBounds (r1);
+        const int rw = r1.getWidth() / 4;
+        vag.setBounds (r1.removeFromLeft (rw)); cut.setBounds (r1.removeFromLeft (rw)); reso.setBounds (r1.removeFromLeft (rw)); vol.setBounds (r1);
         rr.removeFromTop (6);
         auto r2 = rr.removeFromTop (62);
-        bcut.setBounds (r2.removeFromLeft (rw)); cvol.setBounds (r2.removeFromLeft (rw)); vol.setBounds (r2);
+        bcut.setBounds (r2.removeFromLeft (rw)); cvol.setBounds (r2.removeFromLeft (rw)); kall.setBounds (r2.removeFromLeft (rw * 2));
     }
 
     about.setBounds (getLocalBounds());
@@ -245,15 +265,25 @@ juce::Rectangle<float> KuggeEditor::jack (int i) const
     auto c = rows.reduced (10, 8);
     c.removeFromLeft (52);
     const int cw = c.getWidth() / kSteps;
-    c.removeFromTop (286);
+    c.removeFromTop (362);
     auto t = c.withX (c.getX() + i * cw).withWidth (cw).withTrimmedBottom (24);
     return t.toFloat().withSizeKeepingCentre (22.0f, 22.0f);
 }
 
-juce::Rectangle<float> KuggeEditor::resetJack() const
+// Ingångarna sitter i en liten kolumn till vänster om TRIG OUT: RESET IN, STEP IN, START/STOP IN
+juce::Rectangle<float> KuggeEditor::inJack (int k) const
 {
-    auto j = jack (0);
-    return j.withX ((float) rows.getX() + 18.0f);
+    auto c = rows.reduced (10, 8);
+    const float top = (float) c.getY() + 362.0f + 2.0f;
+    return juce::Rectangle<float> ((float) c.getX() + 30.0f, top + (float) k * 23.0f, 16.0f, 16.0f);
+}
+
+void KuggeEditor::satt (const juce::String& id, int v)
+{
+    if (auto* prm = proc.apvts.getParameter (id))
+    {
+        prm->beginChangeGesture(); prm->setValueNotifyingHost (prm->convertTo0to1 ((float) v)); prm->endChangeGesture();
+    }
 }
 
 // ---------------------------------------------------------------- ritning
@@ -327,14 +357,23 @@ void KuggeEditor::paint (juce::Graphics& g)
         auto c = rows.reduced (10, 8);
         auto names = c.removeFromLeft (52);
         const int cw = c.getWidth() / kSteps;
-        const char* nm[] = { "CH-A", "CH-B", "CH-C", "TRIG" };
+        const char* nm[] = { "CH-A", "CH-B", "CH-C", "SLÄP" };
         const int ys[] = { 0, 100, 200, 286 };
-        const int hs[] = { 100, 100, 86, c.getHeight() - 286 };
+        const int hs[] = { 100, 100, 86, 76 };
         for (int r = 0; r < 4; ++r)
         {
-            g.setColour (r == 0 ? sodium : r == 1 ? cold : r == 2 ? concrete : muted);
+            g.setColour (r == 0 ? sodium : r == 1 ? cold : r == 2 ? concrete : sodiumDk);
             g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
-            g.drawText (sprak::trU (nm[r]), names.withY (c.getY() + ys[r]).withHeight (r == 3 ? 40 : hs[r]), juce::Justification::centredLeft);
+            g.drawText (sprak::trU (nm[r]), names.withY (c.getY() + ys[r]).withHeight (hs[r]), juce::Justification::centredLeft);
+        }
+        // ingångarna: RESET IN, STEP IN, START/STOP IN
+        const char* in[] = { "RST", "STEP", "S/S" };
+        for (int k = 0; k < 3; ++k)
+        {
+            auto j = inJack (k);
+            g.setColour (muted);
+            g.setFont (juce::FontOptions (8.5f, juce::Font::bold));
+            g.drawText (in[k], juce::Rectangle<float> ((float) names.getX(), j.getY(), 28.0f, j.getHeight()), juce::Justification::centredLeft);
         }
         for (int i = 0; i < kSteps; ++i)
         {
@@ -343,44 +382,62 @@ void KuggeEditor::paint (juce::Graphics& g)
             g.setFont (juce::FontOptions (9.5f));
             g.drawText (juce::String (i + 1), juce::Rectangle<float> (x - 12.0f, (float) c.getY() - 1.0f, 24.0f, 10.0f), juce::Justification::centred);
             const bool litA = pos >= 0 && (ser ? pos == i : pos % kSteps == i);
-            const bool litB = pos >= 0 && (ser ? pos == i + kSteps : pos % kSteps == i);
+            const bool friB = ! ser && proc.apvts.getRawParameterValue ("vaxelB")->load() > 0.5f;
+            const bool litB = pos >= 0 && (ser ? pos == i + kSteps : (friB ? proc.livePosB.load() == i : pos % kSteps == i));
             auto ledA = juce::Rectangle<float> (x + 10.0f, (float) c.getY() + 1.0f, 7.0f, 7.0f);
             auto ledB = ledA.withY ((float) c.getY() + 101.0f);
             g.setColour (litA ? sodium : juce::Colour (0xff3a2a1c)); g.fillEllipse (ledA);
             g.setColour (litB ? cold : juce::Colour (0xff1c3236)); g.fillEllipse (ledB);
+            const bool friC = proc.apvts.getRawParameterValue ("vaxelC")->load() > 0.5f;
+            const bool litC = pos >= 0 && (friC ? proc.livePosC.load() == i : pos % kSteps == i);
+            auto ledC = ledA.withY ((float) c.getY() + 201.0f).withX (x + 10.0f);
+            g.setColour (litC ? concrete : juce::Colour (0xff2c2b28)); g.fillEllipse (ledC);
         }
     }
 
     // TRIG OUT-jack och RESET IN
     const int reset = (int) proc.apvts.getRawParameterValue ("reset")->load();
-    for (int i = 0; i < kSteps; ++i) drawJack (g, jack (i), reset == i + 1);
-    drawJack (g, resetJack(), reset > 0);
-    g.setColour (muted);
-    g.setFont (juce::FontOptions (9.0f, juce::Font::bold));
-    g.drawText (sprak::trU ("RESET IN"), resetJack().translated (0, 14.0f).withSizeKeepingCentre (60.0f, 12.0f), juce::Justification::centred);
+    bool anyStep = false, anySS = false;
+    for (int i = 0; i < kSteps; ++i)
+    {
+        const int kab = (int) proc.apvts.getRawParameterValue ("k" + juce::String (i + 1))->load();
+        anyStep |= kab == kugge::KStep; anySS |= kab == kugge::KStartStop;
+        drawJack (g, jack (i), reset == i + 1 || kab != 0);
+    }
+    drawJack (g, inJack (0), reset > 0);
+    drawJack (g, inJack (1), anyStep);
+    drawJack (g, inJack (2), anySS);
 }
 
 void KuggeEditor::paintOverChildren (juce::Graphics& g)
 {
     // patchkabeln: TRIG OUT från steget till RESET IN, hänger lite som en riktig kabel
+    if (about.isVisible() || ruta.isVisible()) return;
+    auto kabel = [&g] (juce::Point<float> a, juce::Point<float> b, juce::Colour col) {
+        const float sag = 22.0f + std::abs (a.x - b.x) * 0.07f;
+        juce::Path cable;
+        cable.startNewSubPath (a);
+        cable.cubicTo (a.x, a.y + sag, b.x, b.y + sag, b.x, b.y);
+        g.setColour (juce::Colours::black.withAlpha (0.35f));
+        g.strokePath (cable, juce::PathStrokeType (5.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded), juce::AffineTransform::translation (0, 3.0f));
+        g.setColour (col);
+        g.strokePath (cable, juce::PathStrokeType (3.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        for (auto pt : { a, b })
+        {
+            g.setColour (col.darker (0.35f));
+            g.fillEllipse (juce::Rectangle<float> (11.0f, 11.0f).withCentre (pt));
+            g.setColour (juce::Colour (0xff111213));
+            g.fillEllipse (juce::Rectangle<float> (4.0f, 4.0f).withCentre (pt));
+        }
+    };
     const int reset = (int) proc.apvts.getRawParameterValue ("reset")->load();
-    if (reset < 1 || about.isVisible() || ruta.isVisible()) return;
-    const auto a = jack (reset - 1).getCentre(), b = resetJack().getCentre();
-    const float sag = 26.0f + std::abs (a.x - b.x) * 0.08f;
-    juce::Path cable;
-    cable.startNewSubPath (a);
-    cable.cubicTo (a.x, a.y + sag, b.x, b.y + sag, b.x, b.y);
-    g.setColour (juce::Colours::black.withAlpha (0.35f));
-    g.strokePath (cable, juce::PathStrokeType (5.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded), juce::AffineTransform::translation (0, 3.0f));
-    g.setColour (sodium);
-    g.strokePath (cable, juce::PathStrokeType (3.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    for (auto pt : { a, b })
+    for (int i = 0; i < kSteps; ++i)
     {
-        g.setColour (sodiumDk);
-        g.fillEllipse (juce::Rectangle<float> (12.0f, 12.0f).withCentre (pt));
-        g.setColour (juce::Colour (0xff111213));
-        g.fillEllipse (juce::Rectangle<float> (5.0f, 5.0f).withCentre (pt));
+        const int kab = (int) proc.apvts.getRawParameterValue ("k" + juce::String (i + 1))->load();
+        if (kab == kugge::KStep) kabel (jack (i).getCentre(), inJack (1).getCentre(), cold);
+        if (kab == kugge::KStartStop) kabel (jack (i).getCentre(), inJack (2).getCentre(), concrete);
     }
+    if (reset > 0) kabel (jack (reset - 1).getCentre(), inJack (0).getCentre(), sodium);
 }
 
 // ---------------------------------------------------------------- mus
@@ -388,17 +445,43 @@ void KuggeEditor::mouseDown (const juce::MouseEvent& e)
 {
     const auto p = e.position;
     if (logoYta.contains (e.getPosition())) { about.setVisible (true); about.toFront (false); return; }
-    auto* prm = proc.apvts.getParameter ("reset");
-    if (prm == nullptr) return;
     const int reset = (int) proc.apvts.getRawParameterValue ("reset")->load();
-    auto satt = [prm] (int v) { prm->beginChangeGesture(); prm->setValueNotifyingHost (prm->convertTo0to1 ((float) v)); prm->endChangeGesture(); };
+    auto kabelId = [] (int i) { return "k" + juce::String (i + 1); };
 
-    if (resetJack().expanded (6.0f).contains (p)) { satt (0); repaint(); return; }
+    // klick på en ingång drar ur alla kablar till den
+    for (int k = 0; k < 3; ++k)
+        if (inJack (k).expanded (5.0f).contains (p))
+        {
+            if (k == 0) satt ("reset", 0);
+            else for (int i = 0; i < kSteps; ++i) if ((int) proc.apvts.getRawParameterValue (kabelId (i))->load() == k) satt (kabelId (i), 0);
+            repaint(); return;
+        }
+
     for (int i = 0; i < kSteps; ++i)
         if (jack (i).expanded (6.0f).contains (p))
         {
-            satt (reset == i + 1 ? 0 : i + 1);   // klick = koppla kabeln hit, klick igen = dra ur den
-            repaint();
+            if (! e.mods.isPopupMenu())
+            {
+                satt ("reset", reset == i + 1 ? 0 : i + 1);   // klick = kabel till RESET IN, klick igen = dra ur den
+                repaint(); return;
+            }
+            // högerklick: välj vart kabeln från detta TRIG OUT ska gå
+            const int kab = (int) proc.apvts.getRawParameterValue (kabelId (i))->load();
+            juce::PopupMenu menu;
+            menu.addSectionHeader (sprak::trU ("TRIG OUT ") + juce::String (i + 1));
+            menu.addItem (1, sprak::trU ("Till RESET IN (kortare slinga)"), true, reset == i + 1);
+            menu.addItem (2, sprak::trU ("Till STEP IN (hoppa över steget)"), true, kab == kugge::KStep);
+            menu.addItem (3, sprak::trU ("Till START/STOP IN (stanna här)"), true, kab == kugge::KStartStop);
+            menu.addSeparator();
+            menu.addItem (4, sprak::trU ("Dra ur kabeln"));
+            menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(),
+                [this, i, reset, kabelId] (int r) {
+                    if (r == 1) { satt ("reset", i + 1); satt (kabelId (i), 0); }
+                    if (r == 2) { satt (kabelId (i), kugge::KStep); if (reset == i + 1) satt ("reset", 0); }
+                    if (r == 3) { satt (kabelId (i), kugge::KStartStop); if (reset == i + 1) satt ("reset", 0); }
+                    if (r == 4) { satt (kabelId (i), 0); if (reset == i + 1) satt ("reset", 0); }
+                    repaint();
+                });
             return;
         }
 }

@@ -115,6 +115,62 @@ int main()
         KOLLA (std::abs (d1 * 2 - d2) < 50 || std::abs (d2 * 2 - d1) < 50, "C -> ×2-VOLT: steg med 1 V på C är hälften så långa");
     }
 
+    // ---------------------------------------------------------------- MASKINHALLEN-EXTRA
+    // Allt på standard = exakt som originalet (redan testat ovan). Här testas extrafunktionerna.
+
+    // VÄXEL: rad B fri med längd 5 och 1:1 rör sig mot A (som har 12 steg)
+    {
+        Panel q = p; q.mode = Kontinuerligt; q.vaxelB = 1; q.langdB = 5;
+        Motor m; m.prepare (sr); m.startStop (q);
+        std::vector<int> rb; for (long i = 0; i < (long) (sr * 2); ++i) if (m.tick (q)) rb.push_back (m.posRadB (q));
+        bool ok = rb.size() == 16; for (size_t i = 0; i < rb.size(); ++i) if (rb[i] != (int) (i % 5)) ok = false;
+        KOLLA (ok, "VÄXEL: rad B med längd 5 går 1..5 om och om igen medan A går 12");
+        q.vaxelB = 0; Motor m2; m2.prepare (sr); m2.startStop (q);
+        bool lika = true; for (long i = 0; i < (long) (sr * 2); ++i) if (m2.tick (q) && m2.posRadB (q) != m2.position() % kSteps) lika = false;
+        KOLLA (lika, "VÄXEL LÅST: rad B följer A exakt, som originalet");
+        q.vaxelB = 4; q.langdB = 12; Motor m3; m3.prepare (sr); m3.startStop (q);
+        std::vector<int> r3; for (long i = 0; i < (long) (sr * 2); ++i) if (m3.tick (q)) r3.push_back (m3.posRadB (q));
+        KOLLA (r3.size() == 16 && r3[15] == 7 && r3[1] == 0 && r3[2] == 1, "VÄXEL 1:2: rad B tar ett steg per två A-steg");
+    }
+
+    // SLÄP: steg 2 kommer en bit efter, de andra rakt
+    {
+        Panel q = p; q.mode = Kontinuerligt; q.slap[1] = 1.0f;
+        Motor m; m.prepare (sr); m.startStop (q);
+        std::vector<long> t; for (long i = 0; i < (long) sr; ++i) if (m.tick (q)) t.push_back (i);
+        const long step = 6000;   // 1/16 vid 120 BPM
+        KOLLA (t.size() >= 4 && std::abs ((t[1] - t[0]) - (long) (step * 1.45)) < 5 && std::abs ((t[2] - t[0]) - 2 * step) < 5, "SLÄP: steg 2 kommer 45 % av steget efter, steg 3 på rätt plats");
+    }
+
+    // FLER KABLAR: steg 4 hoppas över, START/STOP-kabel på steg 7 stoppar
+    {
+        Panel q = p; q.mode = Kontinuerligt; q.kabel[3] = KStep;
+        Motor m; m.prepare (sr); m.startStop (q);
+        auto s = kor (m, q, (long) sr);
+        bool ok = true; for (int v : s) if (v == 3) ok = false;
+        KOLLA (ok && s.size() >= 5 && s[3] == 4, "TRIG OUT 4 till STEP IN: steg 4 hoppas över");
+        q.kabel[3] = KIngen; q.kabel[6] = KStartStop;
+        Motor m2; m2.prepare (sr); m2.startStop (q);
+        auto s2 = kor (m2, q, (long) sr * 2);
+        KOLLA (s2.size() == 6 && ! m2.isRunning(), "TRIG OUT 7 till START/STOP IN: stannar när steg 7 nås");
+    }
+
+    // KALLSTART: ostämd i början, nästan stämd efter två minuter, av = ingen drift alls
+    {
+        Panel q = p; q.mode = Kontinuerligt; q.kall = 1.0f;
+        Motor m; m.prepare (sr); m.startStop (q);
+        float maxTidig = 0, maxSen = 0;
+        for (long i = 0; i < (long) (sr * 130); ++i)
+        {
+            m.tick (q);
+            const float d = std::fabs (m.drift (q, 0));
+            if (i < (long) (sr * 5)) maxTidig = std::max (maxTidig, d);
+            if (i > (long) (sr * 120)) maxSen = std::max (maxSen, d);
+        }
+        q.kall = 0.0f;
+        KOLLA (maxTidig > 0.1f && maxSen < 0.05f && m.drift (q, 0) == 0.0f, "KALLSTART: ostämd när den är kall, hittar tonen, av = ingen drift");
+    }
+
     std::printf (fel ? "\n%d FEL\n" : "\nALLT OK\n", fel);
     return fel ? 1 : 0;
 }

@@ -12,3 +12,12 @@ MASKINHALLEN · en analog stegsekvenser byggd efter Korg SQ-10-manualen (1978).
 
 Motorn (`src/Motor.h`) har ingen JUCE och testas mot manualen i `tests/motor_test.cpp`.
 Licensnycklarna finns inte i repot, bara hashar i `src/LicensPool.h`.
+
+## MASKINHALLEN-EXTRA
+
+Allt står på "som originalet" från början.
+
+- **VÄXEL B / C + LÄNGD**: släpp rad B och C från A, med eget utväxlingsförhållande (3:4, 2:3, 5:4 ...) och egen längd. Mönstret rör sig mot takten.
+- **SLÄP**: en fjärde rad med mikrotiming per steg, upp till 45 % av steget.
+- **Fler kablar**: högerklicka på ett TRIG OUT och koppla det till RESET IN, STEP IN (steget hoppas över) eller START/STOP IN (stannar där).
+- **KALLSTART**: manualen säger att SQ-10 ska värmas i 10 minuter. KUGGE startar lite ostämd och hittar tonen efter en halv minut.
