@@ -334,10 +334,12 @@ void KuggePanel::resized()
         slumpYta = under.withTrimmedTop (0);
         auto d1 = under.removeFromTop (14); (void) d1;   // rubriken SLUMP
         auto d2 = under.removeFromTop (30);
-        const int dw = d2.getWidth() / 5;
-        for (auto* b : { &diceA, &diceB, &diceC, &diceSlap, &diceTid }) b->setBounds (d2.removeFromLeft (dw).reduced (2, 0));
+        const int dw = d2.getWidth() / 4;
+        for (auto* b : { &diceA, &diceB, &diceC, &diceSlap }) b->setBounds (d2.removeFromLeft (dw).reduced (2, 0));
         under.removeFromTop (6);
-        diceAll.setBounds (under.removeFromTop (30).reduced (2, 0));
+        auto d3 = under.removeFromTop (30);
+        diceTid.setBounds (d3.removeFromLeft (dw).reduced (2, 0));
+        diceAll.setBounds (d3.reduced (2, 0));
     }
 
     about.setBounds (getLocalBounds());
