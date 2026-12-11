@@ -78,15 +78,17 @@ public:
         setResizeLimits (KuggePanel::kW / 2, KuggePanel::kH / 2, KuggePanel::kW * 3 / 2, KuggePanel::kH * 3 / 2);
         const float sk = juce::jlimit (0.5f, 1.5f, proc.skala());
         setSize (juce::roundToInt (KuggePanel::kW * sk), juce::roundToInt (KuggePanel::kH * sk));
+        klar = true;
     }
     void resized() override
     {
         const float sk = (float) getWidth() / (float) KuggePanel::kW;
         panel.setBounds (0, 0, KuggePanel::kW, KuggePanel::kH);
         panel.setTransform (juce::AffineTransform::scale (sk));
-        proc.sattSkala (sk);
+        if (klar && getWidth() > 0) proc.sattSkala (sk);   // spara storleken först när fönstret finns
     }
 private:
     KuggeProcessor& proc;
     KuggePanel panel;
+    bool klar = false;
 };
