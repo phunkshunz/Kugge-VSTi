@@ -40,7 +40,7 @@ public:
     // fönsterstorlek (sparas med projektet)
     float skala() const;
     void sattSkala (float v);
-    enum Rad { SlumpA = 0, SlumpB, SlumpC, SlumpSlap, SlumpAllt };
+    enum Rad { SlumpA = 0, SlumpB, SlumpC, SlumpSlap, SlumpAllt, SlumpTid };
     void slumpa (int rad);
     int currentPreset = 0;
     void changeProgramName (int, const juce::String&) override {}
@@ -51,7 +51,7 @@ public:
     juce::AudioProcessorValueTreeState apvts;
 
     // Knapparna på panelen. GUI:t sätter, ljudtråden tar.
-    std::atomic<bool> reqStartStop { false }, reqStep { false };
+    std::atomic<bool> reqStartStop { false }, reqStep { false }, reqHem { false };
 
     // Läses av GUI:t för lamporna.
     std::atomic<int>  livePos { -1 };     // -1 = står still (lamporna släckta, som på originalet)
@@ -67,12 +67,12 @@ private:
     kugge::Motor motor;
     kugge::Panel panel;
 
-    std::array<std::atomic<float>*, kugge::kSteps> pA {}, pB {}, pC {}, pTrig {}, pSlap {}, pKabel {}, pOn {};
+    std::array<std::atomic<float>*, kugge::kSteps> pA {}, pB {}, pC {}, pTrig {}, pSlap {}, pKabel {}, pOn {}, pTid {};
     std::atomic<float>* pSlapPa {};
     std::atomic<float>* pNav {};
     mh::Nav nav;
     mh::NavMotor navM;
-    std::atomic<float> *pVaxelB {}, *pVaxelC {}, *pLangdB {}, *pLangdC {}, *pKall {};
+    std::atomic<float> *pVaxelB {}, *pVaxelC {}, *pLangdB {}, *pLangdC {}, *pKall {}, *pTidPa {}, *pTidLas {}, *pKryp {};
     std::atomic<float> *pMode {}, *pReset {}, *pSpeed {}, *pSynk {}, *pLin {}, *pX2 {}, *pD2 {}, *pCTill {}, *pDuty {},
                        *pPortA {}, *pPortB {}, *pRange {}, *pVard {}, *pMidiSteg {},
                        *pGrund {}, *pKanal {}, *pTrigNot {}, *pTrigKanal {};

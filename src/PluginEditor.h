@@ -12,7 +12,8 @@ class KuggePanel : public juce::Component, private juce::Timer
 public:
     explicit KuggePanel (KuggeProcessor&);
     ~KuggePanel() override;
-    static constexpr int kW = 1290, kH = 716;
+    static constexpr int kTidH = 64, kRaderH = 362 + kTidH;   // TID-raden under SLÄP
+    static constexpr int kW = 1290, kH = 716 + kTidH;
 
     void paint (juce::Graphics&) override;
     void paintOverChildren (juce::Graphics&) override;
@@ -33,17 +34,17 @@ private:
     KuggeProcessor& proc;
     ArmLnF lnf;
 
-    std::array<Knob, kugge::kSteps> kA, kB, kC, kD;   // kD = SLÄP
+    std::array<Knob, kugge::kSteps> kA, kB, kC, kD, kT;   // kD = SLÄP, kT = TID
     std::array<juce::TextButton, kugge::kSteps> trigBtn, stegBtn;   // stegBtn: steg på/av
     std::array<std::unique_ptr<BtnAtt>, kugge::kSteps> stegAtt;
-    juce::TextButton slapBtn;
-    std::unique_ptr<BtnAtt> slapAtt;
+    juce::TextButton slapBtn, tidBtn, lasBtn, hemBtn;
+    std::unique_ptr<BtnAtt> slapAtt, tidAtt, lasAtt;
     std::array<std::unique_ptr<BtnAtt>, kugge::kSteps> trigAtt;
 
     Knob speed, mode, portA, portB, duty, lin, x2, d2, grund, kanal, trigNot, trigKanal;
-    Knob kall;
+    Knob kall, kryp;
     juce::ComboBox presetBox;
-    juce::TextButton prevBtn { "<" }, nextBtn { ">" }, diceA { "A" }, diceB { "B" }, diceC { "C" }, diceSlap, diceAll;
+    juce::TextButton prevBtn { "<" }, nextBtn { ">" }, diceA { "A" }, diceB { "B" }, diceC { "C" }, diceSlap, diceTid, diceAll;
     void visaPreset();
     Knob vaxB, langB, vaxC, langC;
     std::array<Knob, 4> ccKnob;

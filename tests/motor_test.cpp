@@ -199,6 +199,40 @@ int main()
         KOLLA (maxTidig > 0.1f && maxSen < 0.05f && m.drift (q, 0) == 0.0f, "KALLSTART: ostämd när den är kall, hittar tonen, av = ingen drift");
     }
 
+
+    // TID per steg: steg 1 dubbelt så långt, med LÅS TAKT håller varvet ändå 12 vanliga steg
+    {
+        auto tider = [&] (const Panel& q, long n) { Motor m; m.prepare (sr); m.startStop (q); std::vector<long> t; for (long i = 0; i < n; ++i) if (m.tick (q)) t.push_back (i); return t; };
+        Panel q = p; q.mode = Kontinuerligt; q.tidPa = true; q.tidLas = false; q.tid[0] = 1.0f;
+        auto t = tider (q, (long) sr * 3);
+        KOLLA (t.size() > 13 && std::abs ((t[1] - t[0]) - 12000) < 3 && std::abs ((t[2] - t[1]) - 6000) < 3, "TID: steg 1 på full ratt är dubbelt så långt");
+        KOLLA (std::abs ((t[12] - t[0]) - 13 * 6000) < 12, "TID utan LÅS TAKT: varvet blir ett steg längre");
+        q.tidLas = true;
+        auto u = tider (q, (long) sr * 3);
+        KOLLA (u.size() > 13 && std::abs ((u[12] - u[0]) - 12 * 6000) < 12 && (u[1] - u[0]) > (u[2] - u[1]) * 19 / 10, "TID med LÅS TAKT: varvet håller 12 steg, steg 1 är ändå dubbelt så långt som de andra");
+        q.tidPa = false;
+        auto v = tider (q, (long) sr);
+        bool rakt = v.size() >= 8; for (size_t i = 0; i < v.size(); ++i) if (std::abs (v[i] - (long) i * 6000) > 2) rakt = false;
+        KOLLA (rakt, "TID AV: rakt rutnät även med vriden TID-ratt");
+    }
+
+    // KRYP: rattarna kryper för varje varv men stannar nära, HEM tar tillbaka allt, av = ingenting
+    {
+        Panel q = p; q.mode = Kontinuerligt; q.kryp = 1.0f;
+        Motor m; m.prepare (sr); m.startStop (q);
+        float maxKryp = 0, mest = 0;
+        for (long i = 0; i < (long) (sr * 60); ++i)
+            if (m.tick (q)) for (int k = 0; k < kSteps; ++k) { maxKryp = std::max (maxKryp, std::fabs (m.krypA (k))); mest = std::max (mest, std::fabs (m.krypC (k))); }
+        KOLLA (maxKryp > 0.005f && maxKryp <= 0.0601f && mest <= 0.0801f, "KRYP: rattarna kryper lite men aldrig långt");
+        const float fore = m.stegA (q, 3);
+        m.hem();
+        KOLLA (m.krypA (3) == 0.0f && std::fabs (m.stegA (q, 3) - Motor::volt (q.a[3], true, q.range5)) < 1e-6f && fore != m.stegA (q, 3), "KRYP: HEM drar tillbaka allt till rattarna");
+        Panel r = p; r.mode = Kontinuerligt; r.kryp = 0.0f;
+        Motor m2; m2.prepare (sr); m2.startStop (r);
+        for (long i = 0; i < (long) (sr * 10); ++i) m2.tick (r);
+        bool noll = true; for (int k = 0; k < kSteps; ++k) noll &= m2.krypA (k) == 0.0f && m2.krypB (k) == 0.0f;
+        KOLLA (noll, "KRYP av: ingenting rör sig");
+    }
     std::printf (fel ? "\n%d FEL\n" : "\nALLT OK\n", fel);
     return fel ? 1 : 0;
 }

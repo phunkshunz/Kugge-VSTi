@@ -24,6 +24,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout KuggeProcessor::layout()
         l.add (std::make_unique<APB> (juce::ParameterID { sid ("t", i), 1 }, "TRIG " + juce::String (i + 1), false));
         l.add (std::make_unique<APF> (juce::ParameterID { sid ("slap", i), 1 }, "SLAP " + juce::String (i + 1), juce::NormalisableRange<float> (0, 1), 0.0f, juce::AudioParameterFloatAttributes().withStringFromValueFunction (pct)));
         l.add (std::make_unique<APB> (juce::ParameterID { sid ("on", i), 1 }, "STEG " + juce::String (i + 1) + " PA", true));
+        l.add (std::make_unique<APF> (juce::ParameterID { sid ("tid", i), 1 }, "TID " + juce::String (i + 1), juce::NormalisableRange<float> (0, 1), 0.5f,
+            juce::AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return juce::String (std::exp2 ((v - 0.5f) * 2.0f), 2) + "x"; })));
         l.add (std::make_unique<APC> (juce::ParameterID { sid ("k", i), 1 }, "KABEL " + juce::String (i + 1), juce::StringArray { "-", "STEP IN", "START/STOP IN" }, 0));
     }
 
@@ -56,6 +58,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout KuggeProcessor::layout()
     l.add (std::make_unique<API> (juce::ParameterID { "langdC", 1 }, "LANGD C", 1, kSteps, kSteps));
     // NAV: följ låtmotorn i KOLV/BETONG/STÄLLVERKET. Tyst i intro och break.
     l.add (std::make_unique<APB> (juce::ParameterID { "nav", 1 }, "NAV", false));
+    l.add (std::make_unique<APB> (juce::ParameterID { "tidPa", 1 }, "TID PA", false));
+    l.add (std::make_unique<APB> (juce::ParameterID { "tidLas", 1 }, "LAS TAKT", true));
+    l.add (std::make_unique<APF> (juce::ParameterID { "kryp", 1 }, "KRYP", juce::NormalisableRange<float> (0, 1), 0.0f, juce::AudioParameterFloatAttributes().withStringFromValueFunction (pct)));
     l.add (std::make_unique<APF> (juce::ParameterID { "kall", 1 }, "KALLSTART", juce::NormalisableRange<float> (0, 1), 0.0f, juce::AudioParameterFloatAttributes().withStringFromValueFunction (pct)));
 
     // MIDI ut
@@ -81,7 +86,8 @@ KuggeProcessor::KuggeProcessor()
       apvts (*this, nullptr, "KUGGE", layout())
 {
     auto get = [this] (const juce::String& id) { return apvts.getRawParameterValue (id); };
-    for (int i = 0; i < kSteps; ++i) { pA[(size_t) i] = get (sid ("a", i)); pB[(size_t) i] = get (sid ("b", i)); pC[(size_t) i] = get (sid ("c", i)); pTrig[(size_t) i] = get (sid ("t", i)); pSlap[(size_t) i] = get (sid ("slap", i)); pKabel[(size_t) i] = get (sid ("k", i)); pOn[(size_t) i] = get (sid ("on", i)); }
+    for (int i = 0; i < kSteps; ++i) { pA[(size_t) i] = get (sid ("a", i)); pB[(size_t) i] = get (sid ("b", i)); pC[(size_t) i] = get (sid ("c", i)); pTrig[(size_t) i] = get (sid ("t", i)); pSlap[(size_t) i] = get (sid ("slap", i)); pKabel[(size_t) i] = get (sid ("k", i)); pOn[(size_t) i] = get (sid ("on", i)); pTid[(size_t) i] = get (sid ("tid", i)); }
+    pTidPa = get ("tidPa"); pTidLas = get ("tidLas"); pKryp = get ("kryp");
     pSlapPa = get ("slapPa");
     pVaxelB = get ("vaxelB"); pVaxelC = get ("vaxelC"); pLangdB = get ("langdB"); pLangdC = get ("langdC"); pKall = get ("kall"); pNav = get ("nav");
     pMode = get ("mode"); pReset = get ("reset"); pSpeed = get ("speed"); pSynk = get ("synk");
@@ -113,7 +119,9 @@ void KuggeProcessor::readPanel()
         panel.a[(size_t) i] = pA[(size_t) i]->load(); panel.b[(size_t) i] = pB[(size_t) i]->load(); panel.c[(size_t) i] = pC[(size_t) i]->load();
         panel.slap[(size_t) i] = pSlap[(size_t) i]->load(); panel.kabel[(size_t) i] = (int) pKabel[(size_t) i]->load();
         panel.stegPa[(size_t) i] = pOn[(size_t) i]->load() > 0.5f;
+        panel.tid[(size_t) i] = pTid[(size_t) i]->load();
     }
+    panel.tidPa = pTidPa->load() > 0.5f; panel.tidLas = pTidLas->load() > 0.5f; panel.kryp = pKryp->load();
     panel.vaxelB = (int) pVaxelB->load(); panel.vaxelC = (int) pVaxelC->load();
     panel.langdB = (int) pLangdB->load(); panel.langdC = (int) pLangdC->load();
     panel.kall = pKall->load();
@@ -179,6 +187,7 @@ void KuggeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     }
     hostWasPlaying = playing;
     if (reqStep.exchange (false)) motor.step (panel);
+    if (reqHem.exchange (false)) motor.hem();
 
     const int ch = (int) pKanal->load();
     const int trigCh = (int) pTrigKanal->load();
@@ -350,7 +359,9 @@ void KuggeProcessor::applyPreset (int i)
     }
     bool harSlap = false; for (float v : p.slap) harSlap |= v > 0.001f;
     sattParam (s, "slapPa", harSlap ? 1.0f : 0.0f);
-    for (int k = 0; k < kSteps; ++k) sattParam (s, "on" + juce::String (k + 1), 1.0f);
+    for (int k = 0; k < kSteps; ++k) { sattParam (s, "on" + juce::String (k + 1), 1.0f); sattParam (s, "tid" + juce::String (k + 1), 0.5f); }
+    sattParam (s, "tidPa", 0.0f);
+    reqHem = true;
     sattParam (s, "lin", 0.0f); sattParam (s, "x2", 0.0f); sattParam (s, "d2", 0.0f); sattParam (s, "ctill", 0.0f);
 }
 
@@ -370,6 +381,10 @@ void KuggeProcessor::slumpa (int rad)
         if (alla || rad == SlumpC) sattParam (s, "c" + n, (k % 4 == 0) ? 1.0f : (r.f() < 0.25f ? 0.8f : 0.25f + 0.3f * r.f()));
         // SLÄP: bara på några av offbeatsen
         if (alla || rad == SlumpSlap) sattParam (s, "slap" + n, (k % 2 == 1 && r.f() < 0.5f) ? 0.15f + 0.5f * r.f() : 0.0f);
+        // TID: de flesta steg raka, några korta eller långa (bara när TID är på)
+        if ((alla && pTidPa->load() > 0.5f) || rad == SlumpTid)
+            sattParam (s, "tid" + n, r.f() < 0.6f ? 0.5f : (r.f() < 0.5f ? 0.2f + 0.2f * r.f() : 0.65f + 0.3f * r.f()));
     }
     if (alla) sattParam (s, "range5", 0.0f);
+    if (rad == SlumpTid) sattParam (s, "tidPa", 1.0f);
 }

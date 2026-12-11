@@ -34,7 +34,10 @@ KuggePanel::KuggePanel (KuggeProcessor& p) : proc (p)
         kD[(size_t) i].attach (s, "slap" + juce::String (i + 1), {});
         kD[(size_t) i].slider.textFromValueFunction = [] (double v) { return v < 0.005 ? juce::String ("-") : juce::String (juce::roundToInt (v * 45.0)) + " %"; };
         kD[(size_t) i].setAccent (sodiumDk);
-        for (auto* k : { &kA[(size_t) i], &kB[(size_t) i], &kC[(size_t) i], &kD[(size_t) i] }) addAndMakeVisible (*k);
+        kT[(size_t) i].attach (s, "tid" + juce::String (i + 1), {});
+        kT[(size_t) i].slider.textFromValueFunction = [] (double v) { return std::abs (v - 0.5) < 0.004 ? juce::String ("1x") : juce::String (std::exp2 ((v - 0.5) * 2.0), 2) + "x"; };
+        kT[(size_t) i].setAccent (cold);
+        for (auto* k : { &kA[(size_t) i], &kB[(size_t) i], &kC[(size_t) i], &kD[(size_t) i], &kT[(size_t) i] }) addAndMakeVisible (*k);
 
         auto& t = trigBtn[(size_t) i];
         t.setButtonText ("MIDI");
@@ -73,6 +76,8 @@ KuggePanel::KuggePanel (KuggeProcessor& p) : proc (p)
     trigNot.slider.textFromValueFunction = [] (double v) { return juce::MidiMessage::getMidiNoteName (juce::roundToInt (v), true, true, 3); };
     trigKanal.attach (s, "trigkanal", juce::String::fromUTF8 ("TRIG-KANAL"));
     kall.attach (s, "kall", juce::String::fromUTF8 ("KALLSTART"));
+    kryp.attach (s, "kryp", juce::String::fromUTF8 ("KRYP"));
+    kryp.slider.setTooltip (sprak::trU ("KRYP: rattarna kryper lite för varje varv, som slitna potentiometrar. Mönstret lever utan att du rör det. HEM drar tillbaka allt."));
     vaxB.attach (s, "vaxelB", juce::String::fromUTF8 ("VÄXEL B"));
     vaxC.attach (s, "vaxelC", juce::String::fromUTF8 ("VÄXEL C"));
     langB.attach (s, "langdB", juce::String::fromUTF8 ("LÄNGD B"));
@@ -88,7 +93,7 @@ KuggePanel::KuggePanel (KuggeProcessor& p) : proc (p)
     for (int k = 0; k < 4; ++k) ccKnob[(size_t) k].attach (s, juce::String ("cc") + chn[k], juce::String::fromUTF8 (chnNamn[k]));
 
     for (auto* k : { &speed, &mode, &portA, &portB, &duty, &lin, &x2, &d2, &grund, &kanal, &trigNot, &trigKanal,
-                     &kall, &vaxB, &vaxC, &langB, &langC, &ccKnob[0], &ccKnob[1], &ccKnob[2], &ccKnob[3] })
+                     &kall, &kryp, &vaxB, &vaxC, &langB, &langC, &ccKnob[0], &ccKnob[1], &ccKnob[2], &ccKnob[3] })
         addAndMakeVisible (*k);
 
     startStop.onClick = [this] { proc.reqStartStop.store (true); };
@@ -120,6 +125,18 @@ KuggePanel::KuggePanel (KuggeProcessor& p) : proc (p)
     slapBtn.setTooltip (sprak::trU ("SLÄP PÅ/AV: av = allt rakt på rutnätet, som originalet. På = SLÄP-raden flyttar stegen lite efter."));
     addAndMakeVisible (slapBtn);
     slapAtt = std::make_unique<BtnAtt> (s, "slapPa", slapBtn);
+    tidBtn.setButtonText ("TID");
+    tidBtn.setClickingTogglesState (true);
+    tidBtn.setTooltip (sprak::trU ("TID PÅ/AV: egen längd på varje steg, från halva till dubbla. Av = alla steg lika långa, som originalet."));
+    lasBtn.setButtonText (juce::String::fromUTF8 ("LÅS"));
+    lasBtn.setClickingTogglesState (true);
+    lasBtn.setTooltip (sprak::trU ("LÅS TAKT: varvet blir lika långt som utan TID, bara stegen inuti skevas. Av = varvet glider mot takten."));
+    hemBtn.setButtonText ("HEM");
+    hemBtn.setTooltip (sprak::trU ("HEM: allt som krupit går tillbaka till där rattarna står."));
+    hemBtn.onClick = [this] { proc.reqHem.store (true); };
+    for (auto* b : { &tidBtn, &lasBtn, &hemBtn }) addAndMakeVisible (*b);
+    tidAtt = std::make_unique<BtnAtt> (s, "tidPa", tidBtn);
+    lasAtt = std::make_unique<BtnAtt> (s, "tidLas", lasBtn);
     startStop.setButtonText ("START / STOP"); stepBtn.setButtonText ("STEP");
     synk.setButtonText ("SYNK"); range.setButtonText ("RANGE 5V"); vard.setButtonText (juce::String::fromUTF8 ("FÖLJ DAW"));
     midiSteg.setButtonText ("MIDI STEG"); navBtn.setButtonText ("NAV");
@@ -135,10 +152,12 @@ KuggePanel::KuggePanel (KuggeProcessor& p) : proc (p)
     diceB.onClick = [this] { proc.slumpa (KuggeProcessor::SlumpB); };
     diceC.onClick = [this] { proc.slumpa (KuggeProcessor::SlumpC); };
     diceSlap.onClick = [this] { proc.slumpa (KuggeProcessor::SlumpSlap); };
+    diceTid.setButtonText ("TID");
+    diceTid.onClick = [this] { proc.slumpa (KuggeProcessor::SlumpTid); };
     diceAll.onClick = [this] { proc.slumpa (KuggeProcessor::SlumpAllt); };
     diceAll.setColour (juce::TextButton::buttonColourId, sodiumDk);
     diceAll.setTooltip (sprak::trU ("SLUMP: nytt mönster i alla rader. Tonerna tas ur en technoskala, så det låter musik direkt."));
-    for (auto* b : { &prevBtn, &nextBtn, &diceA, &diceB, &diceC, &diceSlap, &diceAll }) addAndMakeVisible (*b);
+    for (auto* b : { &prevBtn, &nextBtn, &diceA, &diceB, &diceC, &diceSlap, &diceTid, &diceAll }) addAndMakeVisible (*b);
 
     spraket.onClick = [this] { sprak::sattEngelska (! sprak::engelska()); texter(); };
     addAndMakeVisible (spraket);
@@ -171,7 +190,7 @@ void KuggePanel::texter()
     };
     fyll (ctill, { "C OUT: ingen kabel", "C OUT → LIN IN", "C OUT → ×2 / V", "C OUT → ÷2 / V" });
     for (auto& d : dest) fyll (d, { "AV", "TON", "CC", "BEND", "VEL" });
-    for (auto* b : { &synk, &range, &vard, &midiSteg, &navBtn, &slapBtn, &startStop, &stepBtn })
+    for (auto* b : { &synk, &range, &vard, &midiSteg, &navBtn, &slapBtn, &tidBtn, &lasBtn, &hemBtn, &startStop, &stepBtn })
     {
         static std::map<juce::Button*, juce::String> orig;
         if (orig.find (b) == orig.end()) orig[b] = b->getButtonText();
@@ -180,6 +199,7 @@ void KuggePanel::texter()
     for (auto& t : trigBtn) t.setButtonText ("MIDI");
     diceAll.setButtonText (sprak::trU ("ALLT"));
     diceSlap.setButtonText (sprak::trU ("SLÄP"));
+    diceTid.setButtonText (sprak::trU ("TID"));
     presetBox.clear (juce::dontSendNotification);
     {
         juce::String grupp;
@@ -245,8 +265,10 @@ void KuggePanel::resized()
         auto c = rows.reduced (10, 8);
         c.removeFromLeft (52);                       // kanalnamnen
         const int cw = c.getWidth() / kSteps;
-        auto rowA = c.removeFromTop (100), rowB = c.removeFromTop (100), rowC = c.removeFromTop (86), rowD = c.removeFromTop (76);
+        auto rowA = c.removeFromTop (100), rowB = c.removeFromTop (100), rowC = c.removeFromTop (86), rowD = c.removeFromTop (76), rowT = c.removeFromTop (kTidH);
         slapBtn.setBounds (rowD.getX() - 52, rowD.getY() + 50, 46, 18);
+        tidBtn.setBounds (rowT.getX() - 52, rowT.getY() + 22, 46, 18);
+        lasBtn.setBounds (rowT.getX() - 52, rowT.getY() + 43, 46, 18);
         auto trig = c;
         for (int i = 0; i < kSteps; ++i)
         {
@@ -256,6 +278,7 @@ void KuggePanel::resized()
             kB[(size_t) i].setBounds (col (rowB, 18));
             kC[(size_t) i].setBounds (col (rowC, 4));
             kD[(size_t) i].setBounds (col (rowD, 8).reduced (4, 0));
+            kT[(size_t) i].setBounds (col (rowT, 2).reduced (6, 0));
             auto t = trig.withX (trig.getX() + i * cw).withWidth (cw);
             trigBtn[(size_t) i].setBounds (t.removeFromBottom (22).reduced (6, 1));
         }
@@ -265,7 +288,7 @@ void KuggePanel::resized()
     {
         auto c = bottom;
         klockaYta = c.removeFromLeft (320); c.removeFromLeft (10);
-        presetYta = c.removeFromRight (380); c.removeFromRight (10);
+        presetYta = c.removeFromRight (420); c.removeFromRight (10);
         utYta = c;
 
         auto k = klockaYta.reduced (12, 28);
@@ -301,13 +324,18 @@ void KuggePanel::resized()
         presetBox.setBounds (pl);
         rr.removeFromTop (12);
         auto under = rr;
-        kall.setBounds (under.removeFromRight (86));
-        under.removeFromRight (8);
+        kall.setBounds (under.removeFromRight (80));
+        {
+            auto kc = under.removeFromRight (80);
+            kryp.setBounds (kc.removeFromTop (kc.getHeight() - 22));
+            hemBtn.setBounds (kc.removeFromTop (20).reduced (14, 0));
+        }
+        under.removeFromRight (6);
         slumpYta = under.withTrimmedTop (0);
         auto d1 = under.removeFromTop (14); (void) d1;   // rubriken SLUMP
         auto d2 = under.removeFromTop (30);
-        const int dw = d2.getWidth() / 4;
-        for (auto* b : { &diceA, &diceB, &diceC, &diceSlap }) b->setBounds (d2.removeFromLeft (dw).reduced (2, 0));
+        const int dw = d2.getWidth() / 5;
+        for (auto* b : { &diceA, &diceB, &diceC, &diceSlap, &diceTid }) b->setBounds (d2.removeFromLeft (dw).reduced (2, 0));
         under.removeFromTop (6);
         diceAll.setBounds (under.removeFromTop (30).reduced (2, 0));
     }
@@ -321,7 +349,7 @@ juce::Rectangle<float> KuggePanel::jack (int i) const
     auto c = rows.reduced (10, 8);
     c.removeFromLeft (52);
     const int cw = c.getWidth() / kSteps;
-    c.removeFromTop (362);
+    c.removeFromTop (kRaderH);
     auto t = c.withX (c.getX() + i * cw).withWidth (cw).withTrimmedBottom (24);
     return t.toFloat().withSizeKeepingCentre (22.0f, 22.0f);
 }
@@ -330,7 +358,7 @@ juce::Rectangle<float> KuggePanel::jack (int i) const
 juce::Rectangle<float> KuggePanel::inJack (int k) const
 {
     auto c = rows.reduced (10, 8);
-    const float top = (float) c.getY() + 362.0f + 2.0f;
+    const float top = (float) c.getY() + (float) kRaderH + 2.0f;
     return juce::Rectangle<float> ((float) c.getX() + 30.0f, top + (float) k * 23.0f, 16.0f, 16.0f);
 }
 
@@ -416,12 +444,12 @@ void KuggePanel::paint (juce::Graphics& g)
         auto c = rows.reduced (10, 8);
         auto names = c.removeFromLeft (52);
         const int cw = c.getWidth() / kSteps;
-        const char* nm[] = { "CH-A", "CH-B", "CH-C", "SLÄP" };
-        const int ys[] = { 0, 100, 200, 286 };
-        const int hs[] = { 100, 100, 86, 76 };
-        for (int r = 0; r < 4; ++r)
+        const char* nm[] = { "CH-A", "CH-B", "CH-C", "SLÄP", "" };
+        const int ys[] = { 0, 100, 200, 286, 362 };
+        const int hs[] = { 100, 100, 86, 76, kTidH };
+        for (int r = 0; r < 5; ++r)
         {
-            g.setColour (r == 0 ? sodium : r == 1 ? cold : r == 2 ? concrete : sodiumDk);
+            g.setColour (r == 0 ? sodium : r == 1 ? cold : r == 2 ? concrete : r == 3 ? sodiumDk : cold);
             g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
             g.drawText (sprak::trU (nm[r]), names.withY (c.getY() + ys[r]).withHeight (hs[r]), juce::Justification::centredLeft);
         }
@@ -481,7 +509,7 @@ void KuggePanel::paintOverChildren (juce::Graphics& g)
             if (proc.apvts.getRawParameterValue ("on" + juce::String (i + 1))->load() < 0.5f)
             {
                 g.setColour (ground.withAlpha (0.62f));
-                g.fillRect (juce::Rectangle<int> (c.getX() + i * cw + 2, c.getY() + 18, cw - 4, 344));
+                g.fillRect (juce::Rectangle<int> (c.getX() + i * cw + 2, c.getY() + 18, cw - 4, kRaderH - 18));
             }
     }
     auto kabel = [&g] (juce::Point<float> a, juce::Point<float> b, juce::Colour col) {

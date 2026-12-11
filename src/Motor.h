@@ -78,6 +78,11 @@ struct Panel
     int   vaxelB = 0, vaxelC = 0;        // index i kVaxel
     int   langdB = kSteps, langdC = kSteps;
     float kall = 0.0f;                   // KALLSTART 0..1
+    std::array<float, kSteps> tid { 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f };
+                                         // TID per steg 0..1: 0.5 = vanlig längd, 0 = halva, 1 = dubbla
+    bool tidPa = false;                  // TID på/av (av = alla steg lika långa, som originalet)
+    bool tidLas = true;                  // LÅS TAKT: varvet blir lika långt som utan TID, bara stegen inuti skevas
+    float kryp = 0.0f;                   // KRYP 0..1: rattarna kryper lite för varje varv, som slitna potar
 
     // Klockan i en DAW: synkad mot värdens tempo. SPEED väljer då steglängd i stället för Hz.
     bool  synk = true;
@@ -109,7 +114,31 @@ public:
         pos = 0; phase = 0.0; running = false; gateLeft = 0; gateLen = 0;
         outA = targetA = 0.0f; outB = targetB = 0.0f; started = false;
         posB = posC = 0; accB = accC = 0.0; emitIn = -1; tid = 0.0;
+        hem();
     }
+
+    // HEM: allt som har krupit går tillbaka till där rattarna står
+    void hem() { krA.fill (0.0f); krB.fill (0.0f); krC.fill (0.0f); krT.fill (0.0f); }
+    float krypA (int i) const { return krA[(size_t) (i % kSteps)]; }
+    float krypB (int i) const { return krB[(size_t) (i % kSteps)]; }
+    float krypC (int i) const { return krC[(size_t) (i % kSteps)]; }
+
+    // TID: hur lång steget är jämfört med ett vanligt steg. 0..1 på ratten ger halva till dubbla längden.
+    float tidFaktor (const Panel& p, int at) const
+    {
+        if (! p.tidPa) return 1.0f;
+        auto f = [&] (int i) { return std::exp2 ((std::clamp (p.tid[(size_t) i] + krT[(size_t) i], 0.0f, 1.0f) - 0.5f) * 2.0f); };
+        float v = f (at % kSteps);
+        if (p.tidLas)
+        {
+            float sum = 0.0f;
+            for (int i = 0; i < kSteps; ++i) sum += f (i);
+            v *= (float) kSteps / std::max (0.001f, sum);   // medel = 1: varvet håller takten
+        }
+        return v;
+    }
+    // Det här stegets fart (steg per sekund) med TID
+    double stegHz (const Panel& p, int at) const { return stepHz (p) / std::max (0.05f, tidFaktor (p, at)); }
 
     // ---------------------------------------------------------------- kontroller (manualens 5, 6, 7, 8)
     void startStop (const Panel& p)
@@ -145,15 +174,16 @@ public:
     // Serie: A-utgången (och B) spelar A1–12 och sedan B1–12. C går alltid sina 12.
     float stegA (const Panel& p, int at) const
     {
-        if (serie (p.mode)) return at < kSteps ? volt (p.a[(size_t) at], true, p.range5) : volt (p.b[(size_t) (at - kSteps)], true, p.range5);
-        return volt (p.a[(size_t) (at % kSteps)], true, p.range5);
+        if (serie (p.mode)) return at < kSteps ? volt (p.a[(size_t) at] + krA[(size_t) at], true, p.range5) : volt (p.b[(size_t) (at - kSteps)] + krB[(size_t) (at - kSteps)], true, p.range5);
+        return volt (p.a[(size_t) (at % kSteps)] + krA[(size_t) (at % kSteps)], true, p.range5);
     }
     float stegB (const Panel& p, int at) const
     {
         if (serie (p.mode)) return stegA (p, at);
-        return volt (p.b[(size_t) (radB (p, at) % kSteps)], true, p.range5);
+        const int r = radB (p, at) % kSteps;
+        return volt (p.b[(size_t) r] + krB[(size_t) r], true, p.range5);
     }
-    float stegC (const Panel& p, int at) const { return volt (p.c[(size_t) (radC (p, at) % kSteps)], false, p.range5); }
+    float stegC (const Panel& p, int at) const { const int r = radC (p, at) % kSteps; return volt (p.c[(size_t) r] + krC[(size_t) r], false, p.range5); }
 
     // Vilket steg rad B och C står på. LÅST = samma som A.
     int radB (const Panel& p, int at) const { return (p.vaxelB == 0 || serie (p.mode)) ? at % kSteps : posB; }
@@ -182,7 +212,7 @@ public:
             }
             else
             {
-                phase += stepHz (p) / sr;
+                phase += stegHz (p, pos) / sr;
                 if (phase >= 1.0)
                 {
                     phase -= std::floor (phase);
@@ -203,7 +233,7 @@ public:
         if (nytt)
         {
             if (emitIn >= 0) advanced = true;   // ett släpat steg som inte hunnit komma: släpp det nu
-            const double stepSamples = sr / std::max (0.01, stepHz (p));
+            const double stepSamples = sr / std::max (0.01, stegHz (p, pos));
             const float sl = p.slapPa ? std::clamp (p.slap[(size_t) (pos % kSteps)], 0.0f, 1.0f) : 0.0f;
             const int64_t d = (int64_t) (sl * 0.45 * stepSamples);
             if (d > 0) emitIn = d; else { emitIn = -1; advanced = true; }
@@ -214,7 +244,7 @@ public:
         {
             targetA = stegA (p, pos); targetB = stegB (p, pos); outC = stegC (p, pos);
             // MULTIPLE TRIG OUT: pulsen är DUTY av steglängden. Längst åt höger bryts den ändå vid varje steg.
-            const double stepSec = 1.0 / std::max (0.01, stepHz (p));
+            const double stepSec = 1.0 / std::max (0.01, stegHz (p, pos));
             const double d = 0.03 + 0.93 * (double) std::clamp (p.duty, 0.0f, 1.0f);
             gateLen = std::max<int64_t> (1, (int64_t) (d * stepSec * sr));
             gateLeft = p.stegPa[(size_t) (pos % kSteps)] ? gateLen : 0;   // avstängt steg: ingen gate
@@ -293,6 +323,7 @@ private:
 
         const int prev = pos;
         pos = next;
+        if (next <= prev) krypa (p);   // ett varv har gått: rattarna kryper lite
 
         // VÄXEL: rad B och C stegar med eget förhållande och egen längd (LÅST = följer A)
         auto vaxla = [&] (int vaxel, int langd, int& rp, double& acc) {
@@ -305,6 +336,23 @@ private:
         vaxla (p.vaxelB, p.langdB, posB, accB);
         vaxla (p.vaxelC, p.langdC, posC, accC);
         return true;
+    }
+
+    // KRYP: en slumpvandring per ratt som dras tillbaka mot hem, så den aldrig kryper iväg helt.
+    // Fullt KRYP: ungefär ±0,06 av ratten (en halvton eller två på A och B), mer på TID.
+    void krypa (const Panel& p)
+    {
+        if (p.kryp <= 0.0f) return;
+        const float k = p.kryp;
+        auto vandra = [&] (std::array<float, kSteps>& a, float steg, float tak) {
+            for (auto& x : a) x = std::clamp (x * 0.93f + steg * k * brus(), -tak * k, tak * k);
+        };
+        vandra (krA, 0.018f, 0.06f); vandra (krB, 0.018f, 0.06f); vandra (krC, 0.025f, 0.08f); vandra (krT, 0.04f, 0.15f);
+    }
+    float brus()   // -1..1, xorshift
+    {
+        rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17;
+        return (float) ((double) (rng >> 11) / 4503599627370496.0) - 1.0f;
     }
 
     void nollstall() { pos = 0; phase = 0.0; started = false; gateLeft = 0; posB = posC = 0; accB = accC = 0.0; emitIn = -1; }
@@ -324,5 +372,7 @@ private:
     int posB = 0, posC = 0;
     double accB = 0.0, accC = 0.0, tid = 0.0;
     float outA = 0.0f, outB = 0.0f, outC = 0.0f, targetA = 0.0f, targetB = 0.0f;
+    std::array<float, kSteps> krA {}, krB {}, krC {}, krT {};
+    uint64_t rng = 0x9E3779B97F4A7C15ull;
 };
 } // namespace kugge
