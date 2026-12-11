@@ -7,7 +7,7 @@ using kugge::kSteps;
 static const char* kModeNamn[] = { "STEGAT", "KONTINUERLIGT", "EN GÅNG", "STEGAT", "KONTINUERLIGT", "EN GÅNG" };
 static const char* kModeTyp[]  = { "3 × 12", "3 × 12", "3 × 12", "1 × 24", "1 × 24", "1 × 24" };
 
-KuggePanel::KuggeEditor (KuggeProcessor& p) : AudioProcessorEditor (&p), proc (p)
+KuggePanel::KuggePanel (KuggeProcessor& p) : proc (p)
 {
     setLookAndFeel (&lnf);
     sprak::laddaOm();
@@ -158,7 +158,7 @@ KuggePanel::KuggeEditor (KuggeProcessor& p) : AudioProcessorEditor (&p), proc (p
     startTimerHz (30);
 }
 
-KuggePanel::~KuggeEditor() { setLookAndFeel (nullptr); }
+KuggePanel::~KuggePanel() { setLookAndFeel (nullptr); }
 
 void KuggePanel::texter()
 {
