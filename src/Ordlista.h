@@ -44,6 +44,8 @@ inline constexpr Par kOrdlista[] =
     { "BETONG, ARMERING och FUKT", "BETONG, ARMERING and FUKT" },
     { " är byggda i Maskinhallen för att låta som det golvet.", " are built in the Maskinhallen to sound like that floor." },
     { "SLÄP", "DRAG" },
+    { "STEG PÅ/AV: tänt = steget spelar. Släck det för att tysta steget medan sekvensen går. Spänningen stegar ändå vidare.", "STEP ON/OFF: lit = the step plays. Switch it off to mute the step while the sequence runs. The voltage still steps on." },
+    { "SLÄP PÅ/AV: av = allt rakt på rutnätet, som originalet. På = SLÄP-raden flyttar stegen lite efter.", "DRAG ON/OFF: off = everything dead straight on the grid, like the original. On = the DRAG row pushes the steps a little late." },
     { "SLUMP", "RANDOM" },
     { "ALLT", "ALL" },
     { "SLUMP: nytt mönster i alla rader. Tonerna tas ur en technoskala, så det låter musik direkt.", "RANDOM: a new pattern in every row. The notes come from a techno scale, so it sounds like music straight away." },

@@ -22,7 +22,7 @@ int main (int argc, char** argv)
     }
     set ("reset", 9); set ("k4", 1); set ("vaxelB", 2); set ("langdB", 5);
     set ("t1", 1); set ("t5", 1); set ("t7", 1);
-    set ("portA", 0.25f); set ("duty", 0.6f); set ("kall", 0.4f);
+    set ("portA", 0.25f); set ("on6", 0); set ("slapPa", 1); set ("duty", 0.6f); set ("kall", 0.4f);
     p.livePos.store (2); p.livePosB.store (4); p.livePosC.store (2); p.liveRunning.store (true); p.liveGate.store (true);
 
     std::unique_ptr<AudioProcessorEditor> ed (p.createEditor());

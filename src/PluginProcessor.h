@@ -37,6 +37,9 @@ public:
 
     // Presets och SLUMP (message-tråden)
     void applyPreset (int i);
+    // fönsterstorlek (sparas med projektet)
+    float skala() const;
+    void sattSkala (float v);
     enum Rad { SlumpA = 0, SlumpB, SlumpC, SlumpSlap, SlumpAllt };
     void slumpa (int rad);
     int currentPreset = 0;
@@ -64,7 +67,8 @@ private:
     kugge::Motor motor;
     kugge::Panel panel;
 
-    std::array<std::atomic<float>*, kugge::kSteps> pA {}, pB {}, pC {}, pTrig {}, pSlap {}, pKabel {};
+    std::array<std::atomic<float>*, kugge::kSteps> pA {}, pB {}, pC {}, pTrig {}, pSlap {}, pKabel {}, pOn {};
+    std::atomic<float>* pSlapPa {};
     std::atomic<float>* pNav {};
     mh::Nav nav;
     mh::NavMotor navM;

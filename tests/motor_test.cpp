@@ -145,7 +145,7 @@ int main()
 
     // SLÄP: steg 2 kommer en bit efter, de andra rakt
     {
-        Panel q = p; q.mode = Kontinuerligt; q.slap[1] = 1.0f;
+        Panel q = p; q.mode = Kontinuerligt; q.slap[1] = 1.0f; q.slapPa = true;
         Motor m; m.prepare (sr); m.startStop (q);
         std::vector<long> t; for (long i = 0; i < (long) sr; ++i) if (m.tick (q)) t.push_back (i);
         const long step = 6000;   // 1/16 vid 120 BPM
@@ -163,6 +163,24 @@ int main()
         Motor m2; m2.prepare (sr); m2.startStop (q);
         auto s2 = kor (m2, q, (long) sr * 2);
         KOLLA (s2.size() == 6 && ! m2.isRunning(), "TRIG OUT 7 till START/STOP IN: stannar när steg 7 nås");
+    }
+
+    // SLÄP AV: rakt rutnät även med SLÄP-rattar uppvridna
+    {
+        Panel q = p; q.mode = Kontinuerligt; for (auto& v : q.slap) v = 1.0f; q.slapPa = false;
+        Motor m; m.prepare (sr); m.startStop (q);
+        std::vector<long> t; for (long i = 0; i < (long) sr; ++i) if (m.tick (q)) t.push_back (i);
+        bool rakt = t.size() >= 8; for (size_t i = 0; i < t.size(); ++i) if (std::abs (t[i] - (long) i * 6000) > 2) rakt = false;
+        KOLLA (rakt, "SLÄP AV: alla steg rakt på 1/16, ingen swing");
+    }
+
+    // Steg av: ingen gate på steg 3, men sekvensen stegar vidare
+    {
+        Panel q = p; q.mode = Kontinuerligt; q.stegPa[2] = false;
+        Motor m; m.prepare (sr); m.startStop (q);
+        int pos3 = 0; bool gate3 = false;
+        for (long i = 0; i < (long) sr; ++i) { m.tick (q); if (m.position() == 2) { ++pos3; if (m.gate()) gate3 = true; } }
+        KOLLA (pos3 > 0 && ! gate3, "STEG AV: steg 3 nås men ger ingen gate");
     }
 
     // KALLSTART: ostämd i början, nästan stämd efter två minuter, av = ingen drift alls

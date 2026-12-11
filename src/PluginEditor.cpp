@@ -7,7 +7,7 @@ using kugge::kSteps;
 static const char* kModeNamn[] = { "STEGAT", "KONTINUERLIGT", "EN GÅNG", "STEGAT", "KONTINUERLIGT", "EN GÅNG" };
 static const char* kModeTyp[]  = { "3 × 12", "3 × 12", "3 × 12", "1 × 24", "1 × 24", "1 × 24" };
 
-KuggeEditor::KuggeEditor (KuggeProcessor& p) : AudioProcessorEditor (&p), proc (p)
+KuggePanel::KuggeEditor (KuggeProcessor& p) : AudioProcessorEditor (&p), proc (p)
 {
     setLookAndFeel (&lnf);
     sprak::laddaOm();
@@ -42,6 +42,13 @@ KuggeEditor::KuggeEditor (KuggeProcessor& p) : AudioProcessorEditor (&p), proc (
         t.setTooltip (sprak::trU ("TRIG OUT som MIDI: steget skickar en egen ton (TRIG-TON + steget) på TRIG-KANAL. Bra till en trummaskin."));
         addAndMakeVisible (t);
         trigAtt[(size_t) i] = std::make_unique<BtnAtt> (s, "t" + juce::String (i + 1), t);
+
+        auto& sb = stegBtn[(size_t) i];
+        sb.setButtonText (juce::String (i + 1));
+        sb.setClickingTogglesState (true);
+        sb.setTooltip (sprak::trU ("STEG PÅ/AV: tänt = steget spelar. Släck det för att tysta steget medan sekvensen går. Spänningen stegar ändå vidare."));
+        addAndMakeVisible (sb);
+        stegAtt[(size_t) i] = std::make_unique<BtnAtt> (s, "on" + juce::String (i + 1), sb);
     }
 
     // ---------------------------------------------------------------- klocka, läge, knappar
@@ -108,6 +115,11 @@ KuggeEditor::KuggeEditor (KuggeProcessor& p) : AudioProcessorEditor (&p), proc (
     ctill.setTooltip (sprak::trU ("Kabel från C OUT till en av klockans ingångar: kanal C styr då avståndet mellan stegen."));
     for (int k = 0; k < 4; ++k) addAndMakeVisible (dest[(size_t) k]);
 
+    slapBtn.setButtonText (juce::String::fromUTF8 ("SLÄP"));
+    slapBtn.setClickingTogglesState (true);
+    slapBtn.setTooltip (sprak::trU ("SLÄP PÅ/AV: av = allt rakt på rutnätet, som originalet. På = SLÄP-raden flyttar stegen lite efter."));
+    addAndMakeVisible (slapBtn);
+    slapAtt = std::make_unique<BtnAtt> (s, "slapPa", slapBtn);
     startStop.setButtonText ("START / STOP"); stepBtn.setButtonText ("STEP");
     synk.setButtonText ("SYNK"); range.setButtonText ("RANGE 5V"); vard.setButtonText (juce::String::fromUTF8 ("FÖLJ DAW"));
     midiSteg.setButtonText ("MIDI STEG"); navBtn.setButtonText ("NAV");
@@ -142,13 +154,13 @@ KuggeEditor::KuggeEditor (KuggeProcessor& p) : AudioProcessorEditor (&p), proc (
     // bara för skärmdumpen i bygget: visa panelen bakom licensrutan (ljudet är ändå tyst utan nyckel)
     if (juce::SystemStats::getEnvironmentVariable ("KUGGE_SKARMDUMP", {}).isNotEmpty()) ruta.setVisible (false);
 
-    setSize (1290, 716);
+    setSize (kW, kH);
     startTimerHz (30);
 }
 
-KuggeEditor::~KuggeEditor() { setLookAndFeel (nullptr); }
+KuggePanel::~KuggeEditor() { setLookAndFeel (nullptr); }
 
-void KuggeEditor::texter()
+void KuggePanel::texter()
 {
     auto fyll = [] (juce::ComboBox& cb, std::initializer_list<const char*> items) {
         const int sel = cb.getSelectedItemIndex();
@@ -159,7 +171,7 @@ void KuggeEditor::texter()
     };
     fyll (ctill, { "C OUT: ingen kabel", "C OUT → LIN IN", "C OUT → ×2 / V", "C OUT → ÷2 / V" });
     for (auto& d : dest) fyll (d, { "AV", "TON", "CC", "BEND", "VEL" });
-    for (auto* b : { &synk, &range, &vard, &midiSteg, &navBtn, &startStop, &stepBtn })
+    for (auto* b : { &synk, &range, &vard, &midiSteg, &navBtn, &slapBtn, &startStop, &stepBtn })
     {
         static std::map<juce::Button*, juce::String> orig;
         if (orig.find (b) == orig.end()) orig[b] = b->getButtonText();
@@ -185,7 +197,7 @@ void KuggeEditor::texter()
 }
 
 // ---------------------------------------------------------------- layout
-void KuggeEditor::resized()
+void KuggePanel::resized()
 {
     auto r = getLocalBounds();
     header = r.removeFromTop (50);
@@ -234,10 +246,12 @@ void KuggeEditor::resized()
         c.removeFromLeft (52);                       // kanalnamnen
         const int cw = c.getWidth() / kSteps;
         auto rowA = c.removeFromTop (100), rowB = c.removeFromTop (100), rowC = c.removeFromTop (86), rowD = c.removeFromTop (76);
+        slapBtn.setBounds (rowD.getX() - 52, rowD.getY() + 50, 46, 18);
         auto trig = c;
         for (int i = 0; i < kSteps; ++i)
         {
             auto col = [&] (juce::Rectangle<int> row, int topSkip) { return row.withX (row.getX() + i * cw).withWidth (cw).withTrimmedTop (topSkip).reduced (3, 0); };
+            stegBtn[(size_t) i].setBounds (rowA.withX (rowA.getX() + i * cw).withWidth (cw).withHeight (16).reduced (cw / 2 - 15, 0));
             kA[(size_t) i].setBounds (col (rowA, 18));
             kB[(size_t) i].setBounds (col (rowB, 18));
             kC[(size_t) i].setBounds (col (rowC, 4));
@@ -302,7 +316,7 @@ void KuggeEditor::resized()
     ruta.setBounds (getLocalBounds());
 }
 
-juce::Rectangle<float> KuggeEditor::jack (int i) const
+juce::Rectangle<float> KuggePanel::jack (int i) const
 {
     auto c = rows.reduced (10, 8);
     c.removeFromLeft (52);
@@ -313,14 +327,14 @@ juce::Rectangle<float> KuggeEditor::jack (int i) const
 }
 
 // Ingångarna sitter i en liten kolumn till vänster om TRIG OUT: RESET IN, STEP IN, START/STOP IN
-juce::Rectangle<float> KuggeEditor::inJack (int k) const
+juce::Rectangle<float> KuggePanel::inJack (int k) const
 {
     auto c = rows.reduced (10, 8);
     const float top = (float) c.getY() + 362.0f + 2.0f;
     return juce::Rectangle<float> ((float) c.getX() + 30.0f, top + (float) k * 23.0f, 16.0f, 16.0f);
 }
 
-void KuggeEditor::satt (const juce::String& id, int v)
+void KuggePanel::satt (const juce::String& id, int v)
 {
     if (auto* prm = proc.apvts.getParameter (id))
     {
@@ -339,7 +353,7 @@ static void drawJack (juce::Graphics& g, juce::Rectangle<float> r, bool patched)
     g.fillEllipse (r.reduced (6.0f));
 }
 
-void KuggeEditor::paint (juce::Graphics& g)
+void KuggePanel::paint (juce::Graphics& g)
 {
     g.fillAll (ground);
 
@@ -425,17 +439,17 @@ void KuggeEditor::paint (juce::Graphics& g)
             const float x = (float) (c.getX() + i * cw) + cw * 0.5f;
             g.setColour (muted);
             g.setFont (juce::FontOptions (9.5f));
-            g.drawText (juce::String (i + 1), juce::Rectangle<float> (x - 12.0f, (float) c.getY() - 1.0f, 24.0f, 10.0f), juce::Justification::centred);
+
             const bool litA = pos >= 0 && (ser ? pos == i : pos % kSteps == i);
             const bool friB = ! ser && proc.apvts.getRawParameterValue ("vaxelB")->load() > 0.5f;
             const bool litB = pos >= 0 && (ser ? pos == i + kSteps : (friB ? proc.livePosB.load() == i : pos % kSteps == i));
-            auto ledA = juce::Rectangle<float> (x + 10.0f, (float) c.getY() + 1.0f, 7.0f, 7.0f);
+            auto ledA = juce::Rectangle<float> (x + 18.0f, (float) c.getY() + 4.0f, 7.0f, 7.0f);
             auto ledB = ledA.withY ((float) c.getY() + 101.0f);
             g.setColour (litA ? sodium : juce::Colour (0xff3a2a1c)); g.fillEllipse (ledA);
             g.setColour (litB ? cold : juce::Colour (0xff1c3236)); g.fillEllipse (ledB);
             const bool friC = proc.apvts.getRawParameterValue ("vaxelC")->load() > 0.5f;
             const bool litC = pos >= 0 && (friC ? proc.livePosC.load() == i : pos % kSteps == i);
-            auto ledC = ledA.withY ((float) c.getY() + 201.0f).withX (x + 10.0f);
+            auto ledC = ledA.withY ((float) c.getY() + 201.0f);
             g.setColour (litC ? concrete : juce::Colour (0xff2c2b28)); g.fillEllipse (ledC);
         }
     }
@@ -454,10 +468,22 @@ void KuggeEditor::paint (juce::Graphics& g)
     drawJack (g, inJack (2), anySS);
 }
 
-void KuggeEditor::paintOverChildren (juce::Graphics& g)
+void KuggePanel::paintOverChildren (juce::Graphics& g)
 {
     // patchkabeln: TRIG OUT från steget till RESET IN, hänger lite som en riktig kabel
     if (about.isVisible() || ruta.isVisible()) return;
+    // avstängda steg: kolumnen tonas ner
+    {
+        auto c = rows.reduced (10, 8);
+        c.removeFromLeft (52);
+        const int cw = c.getWidth() / kSteps;
+        for (int i = 0; i < kSteps; ++i)
+            if (proc.apvts.getRawParameterValue ("on" + juce::String (i + 1))->load() < 0.5f)
+            {
+                g.setColour (ground.withAlpha (0.62f));
+                g.fillRect (juce::Rectangle<int> (c.getX() + i * cw + 2, c.getY() + 18, cw - 4, 344));
+            }
+    }
     auto kabel = [&g] (juce::Point<float> a, juce::Point<float> b, juce::Colour col) {
         const float sag = 10.0f + std::abs (a.x - b.x) * 0.025f;
         juce::Path cable;
@@ -486,7 +512,7 @@ void KuggeEditor::paintOverChildren (juce::Graphics& g)
 }
 
 // ---------------------------------------------------------------- mus
-void KuggeEditor::mouseDown (const juce::MouseEvent& e)
+void KuggePanel::mouseDown (const juce::MouseEvent& e)
 {
     const auto p = e.position;
     if (logoYta.contains (e.getPosition())) { about.setVisible (true); about.toFront (false); return; }
@@ -531,7 +557,7 @@ void KuggeEditor::mouseDown (const juce::MouseEvent& e)
         }
 }
 
-void KuggeEditor::timerCallback()
+void KuggePanel::timerCallback()
 {
     const int pos = proc.livePos.load();
     const bool run = proc.liveRunning.load();
@@ -539,7 +565,7 @@ void KuggeEditor::timerCallback()
     startStop.setToggleState (run, juce::dontSendNotification);
 }
 
-void KuggeEditor::visaPreset()
+void KuggePanel::visaPreset()
 {
     presetBox.setSelectedId (proc.currentPreset + 1, juce::dontSendNotification);
 }

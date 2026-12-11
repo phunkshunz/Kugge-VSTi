@@ -6,11 +6,13 @@
 #include "Licens.h"
 #include "About.h"
 
-class KuggeEditor : public juce::AudioProcessorEditor, private juce::Timer
+// Panelen ritas alltid i 1290 × 716 och skalas av KuggeEditor (fönstret går att dra större och mindre).
+class KuggePanel : public juce::Component, private juce::Timer
 {
 public:
-    explicit KuggeEditor (KuggeProcessor&);
-    ~KuggeEditor() override;
+    explicit KuggePanel (KuggeProcessor&);
+    ~KuggePanel() override;
+    static constexpr int kW = 1290, kH = 716;
 
     void paint (juce::Graphics&) override;
     void paintOverChildren (juce::Graphics&) override;
@@ -32,7 +34,10 @@ private:
     ArmLnF lnf;
 
     std::array<Knob, kugge::kSteps> kA, kB, kC, kD;   // kD = SLÄP
-    std::array<juce::TextButton, kugge::kSteps> trigBtn;
+    std::array<juce::TextButton, kugge::kSteps> trigBtn, stegBtn;   // stegBtn: steg på/av
+    std::array<std::unique_ptr<BtnAtt>, kugge::kSteps> stegAtt;
+    juce::TextButton slapBtn;
+    std::unique_ptr<BtnAtt> slapAtt;
     std::array<std::unique_ptr<BtnAtt>, kugge::kSteps> trigAtt;
 
     Knob speed, mode, portA, portB, duty, lin, x2, d2, grund, kanal, trigNot, trigKanal;
@@ -59,5 +64,29 @@ private:
     licens::Ruta ruta;
     juce::TooltipWindow tips { this, 600 };
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KuggeEditor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KuggePanel)
+};
+
+class KuggeEditor : public juce::AudioProcessorEditor
+{
+public:
+    explicit KuggeEditor (KuggeProcessor& p) : AudioProcessorEditor (&p), proc (p), panel (p)
+    {
+        addAndMakeVisible (panel);
+        setResizable (true, true);
+        if (auto* c = getConstrainer()) c->setFixedAspectRatio ((double) KuggePanel::kW / (double) KuggePanel::kH);
+        setResizeLimits (KuggePanel::kW / 2, KuggePanel::kH / 2, KuggePanel::kW * 3 / 2, KuggePanel::kH * 3 / 2);
+        const float sk = juce::jlimit (0.5f, 1.5f, proc.skala());
+        setSize (juce::roundToInt (KuggePanel::kW * sk), juce::roundToInt (KuggePanel::kH * sk));
+    }
+    void resized() override
+    {
+        const float sk = (float) getWidth() / (float) KuggePanel::kW;
+        panel.setBounds (0, 0, KuggePanel::kW, KuggePanel::kH);
+        panel.setTransform (juce::AffineTransform::scale (sk));
+        proc.sattSkala (sk);
+    }
+private:
+    KuggeProcessor& proc;
+    KuggePanel panel;
 };

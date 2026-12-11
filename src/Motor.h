@@ -71,6 +71,9 @@ struct Panel
 
     // MASKINHALLEN-EXTRA
     std::array<float, kSteps> slap {};   // SLÄP per steg 0..1 (0 = rakt)
+    bool slapPa = false;                 // SLÄP på/av (av = rakt rutnät, som originalet)
+    std::array<bool, kSteps> stegPa { true, true, true, true, true, true, true, true, true, true, true, true };
+                                         // steg på/av: av = ingen gate och ingen trig, spänningen stegar ändå
     std::array<int, kSteps> kabel {};    // KIngen / KStep / KStartStop per TRIG OUT
     int   vaxelB = 0, vaxelC = 0;        // index i kVaxel
     int   langdB = kSteps, langdC = kSteps;
@@ -123,6 +126,7 @@ public:
     void step (const Panel& p) { pendingStep = true; (void) p; }
 
     bool isRunning() const { return running; }
+    static bool pa (const Panel& p, int at) { return p.stegPa[(size_t) (at % kSteps)]; }
     // FÖLJ DAW: var i steget DAW:en står när den startar (0..1), så att stegen hamnar på rutnätet
     void setPhase (double f) { phase = std::clamp (f, 0.0, 0.999999); }
     int  position() const { return pos; }
@@ -200,7 +204,8 @@ public:
         {
             if (emitIn >= 0) advanced = true;   // ett släpat steg som inte hunnit komma: släpp det nu
             const double stepSamples = sr / std::max (0.01, stepHz (p));
-            const int64_t d = (int64_t) (std::clamp (p.slap[(size_t) (pos % kSteps)], 0.0f, 1.0f) * 0.45 * stepSamples);
+            const float sl = p.slapPa ? std::clamp (p.slap[(size_t) (pos % kSteps)], 0.0f, 1.0f) : 0.0f;
+            const int64_t d = (int64_t) (sl * 0.45 * stepSamples);
             if (d > 0) emitIn = d; else { emitIn = -1; advanced = true; }
         }
         else if (emitIn > 0 && --emitIn == 0) { emitIn = -1; advanced = true; }
@@ -212,7 +217,7 @@ public:
             const double stepSec = 1.0 / std::max (0.01, stepHz (p));
             const double d = 0.03 + 0.93 * (double) std::clamp (p.duty, 0.0f, 1.0f);
             gateLen = std::max<int64_t> (1, (int64_t) (d * stepSec * sr));
-            gateLeft = gateLen;
+            gateLeft = p.stegPa[(size_t) (pos % kSteps)] ? gateLen : 0;   // avstängt steg: ingen gate
         }
         else if (gateLeft > 0) --gateLeft;
 
