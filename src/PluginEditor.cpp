@@ -288,7 +288,7 @@ void KuggePanel::resized()
     {
         auto c = bottom;
         klockaYta = c.removeFromLeft (320); c.removeFromLeft (10);
-        presetYta = c.removeFromRight (420); c.removeFromRight (10);
+        presetYta = c.removeFromRight (385); c.removeFromRight (10);
         utYta = c;
 
         auto k = klockaYta.reduced (12, 28);
@@ -324,11 +324,11 @@ void KuggePanel::resized()
         presetBox.setBounds (pl);
         rr.removeFromTop (12);
         auto under = rr;
-        kall.setBounds (under.removeFromRight (80));
+        kall.setBounds (under.removeFromRight (72));
         {
-            auto kc = under.removeFromRight (80);
+            auto kc = under.removeFromRight (72);
             kryp.setBounds (kc.removeFromTop (kc.getHeight() - 22));
-            hemBtn.setBounds (kc.removeFromTop (20).reduced (14, 0));
+            hemBtn.setBounds (kc.removeFromTop (20).reduced (10, 0));
         }
         under.removeFromRight (6);
         slumpYta = under.withTrimmedTop (0);
