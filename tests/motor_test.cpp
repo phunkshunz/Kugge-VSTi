@@ -223,7 +223,15 @@ int main()
         float maxKryp = 0, mest = 0;
         for (long i = 0; i < (long) (sr * 60); ++i)
             if (m.tick (q)) for (int k = 0; k < kSteps; ++k) { maxKryp = std::max (maxKryp, std::fabs (m.krypA (k))); mest = std::max (mest, std::fabs (m.krypC (k))); }
-        KOLLA (maxKryp > 0.005f && maxKryp <= 0.0601f && mest <= 0.0801f, "KRYP: rattarna kryper lite men aldrig långt");
+        const float tonTak = q.range5 ? 0.002f : 0.01f;
+        KOLLA (maxKryp > tonTak * 0.1f && maxKryp <= tonTak + 1e-6f && mest > 0.005f && mest <= 0.0801f, "KRYP: rattarna kryper lite men aldrig långt");
+        // tonerna stannar på samma halvton (A kryper under en kvarts halvton vid ±1 V)
+        Panel e = q; e.range5 = false; e.kryp = 1.0f; for (int i = 0; i < kSteps; ++i) e.a[i] = 0.5f + (float) (i - 6) / 24.0f;
+        Motor me; me.prepare (sr); me.startStop (e);
+        bool iSkala = true;
+        for (long i = 0; i < (long) (sr * 60); ++i)
+            if (me.tick (e)) { const int pos = me.position(); const float v = me.stegA (e, pos) * 12.0f; if (std::lround (v) != (pos % kSteps) - 6) iSkala = false; }
+        KOLLA (iSkala, "KRYP: MIDI-tonerna stannar i skalan");
         const float fore = m.stegA (q, 3);
         m.hem();
         KOLLA (m.krypA (3) == 0.0f && std::fabs (m.stegA (q, 3) - Motor::volt (q.a[3], true, q.range5)) < 1e-6f && fore != m.stegA (q, 3), "KRYP: HEM drar tillbaka allt till rattarna");

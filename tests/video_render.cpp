@@ -51,60 +51,59 @@ int main (int argc, char** argv)
         }
     };
 
-    // utgångsläge: "Rullande bas" men alla 12 steg (ingen RESET-kabel), så slingan går 12 mot 16
+    // utgångsläge: 8 steg (RESET-kabel från steg 9), steg 1 och 5 tysta så att basen rullar mellan kickarna
     p.applyPreset (8);
-    set ("reset", 0); set ("grund", 33); set ("vard", 1); set ("synk", 1);
-    set ("duty", 0.5f); set ("portA", 0.0f);
-    const float a0[] = { 0.5f, 0.5f, 1.0f, 0.5f, 0.5f, 0.79f, 0.5f, 0.92f, 0.5f, 0.5f, 0.71f, 0.5f };   // 0 0 +12 0 0 +7 0 +10 0 0 +5 0
-    const float b0[] = { 0.25f, 0.4f, 0.62f, 0.35f, 0.3f, 0.55f, 0.28f, 0.7f, 0.3f, 0.45f, 0.6f, 0.33f };
-    const float c0[] = { 1.0f, 0.45f, 0.75f, 0.45f, 0.9f, 0.45f, 0.7f, 0.5f, 1.0f, 0.4f, 0.65f, 0.5f };
-    for (int i = 0; i < 12; ++i) { set ("a" + String (i + 1), a0[i]); set ("b" + String (i + 1), b0[i]); set ("c" + String (i + 1), c0[i]); set ("slap" + String (i + 1), 0.0f); }
+    set ("reset", 9); set ("grund", 29); set ("vard", 1); set ("synk", 1);
+    set ("duty", 0.45f); set ("portA", 0.0f); set ("portB", 0.0f);
+    const int ton[] = { 0, 0, 0, 12, 0, 0, 3, 0, 0, 0, 7, 10 };            // F-moll: grundton, oktav, liten ters, kvint, septima
+    const bool pa[] = { false, true, true, true, false, true, true, true, false, true, true, true };
+    const float b0[] = { 0.35f, 0.38f, 0.45f, 0.62f, 0.35f, 0.4f, 0.55f, 0.42f, 0.35f, 0.4f, 0.6f, 0.7f };
+    const float c0[] = { 0.5f, 1.0f, 0.5f, 0.7f, 0.5f, 1.0f, 0.5f, 0.6f, 0.5f, 1.0f, 0.6f, 0.8f };
+    for (int i = 0; i < 12; ++i)
+    {
+        const String n (i + 1);
+        set ("a" + n, jlimit (0.0f, 1.0f, 0.5f + (float) ton[i] / 24.0f)); set ("b" + n, b0[i]); set ("c" + n, c0[i]);
+        set ("slap" + n, 0.0f); set ("on" + n, pa[i] ? 1.0f : 0.0f); set ("tid" + n, 0.5f);
+    }
     set ("slapPa", 0); set ("tidPa", 0); set ("tidLas", 1); set ("kryp", 0); set ("vaxelB", 1); set ("langdB", 12);
     p.sattSkala (1.25f);
+
+    Ljud lj;
+    if (! lj.prepare (argc > 2 ? argv[2] : "ljudfiler")) { std::printf ("hittar inte ljudfilerna\n"); return 1; }
 
     const double takt = 4.0 * 60.0 / kBpm;   // 1,905 s
     std::vector<Ramp> ramp;
     std::vector<Steg> steg;
     std::vector<Text> text;
-    // 1) 12 steg mot 4/4
-    text.push_back ({ 0.0, 5.6, "12 STEPS VS 4/4", "a 12-step loop of 16ths rolls around the bar, lands again every 3 bars" });
-    // 2) TID: stegen får egen längd, takten håller
+    // 1) 8 steg, låst mot takten
+    text.push_back ({ 0.0, 3 * takt, "8 STEPS", "locked to the bar, steps 1 and 5 off so the bass rolls between the kicks" });
+    // 2) kabeln ur: 12 steg mot 4/4, rullar runt takten och landar var 3:e takt
     const double t2 = 3 * takt;
-    steg.push_back ({ "tidPa", t2, 1.0f });
-    ramp.push_back ({ "tid3", t2 + 0.2, t2 + 1.6, 0.5f, 0.9f });
-    ramp.push_back ({ "tid4", t2 + 0.6, t2 + 1.9, 0.5f, 0.18f });
-    ramp.push_back ({ "tid8", t2 + 1.2, t2 + 2.6, 0.5f, 0.78f });
-    ramp.push_back ({ "tid9", t2 + 1.6, t2 + 3.0, 0.5f, 0.3f });
-    ramp.push_back ({ "tid11", t2 + 2.2, t2 + 3.6, 0.5f, 0.85f });
-    text.push_back ({ t2, t2 + 3 * takt, "TIME", "every step gets its own length, LOCK keeps the loop the same length" });
-    // 3) LÅS av: slingan glider ur takt, filtret (rad B) vrids upp
+    steg.push_back ({ "reset", t2, 0.0f });
+    text.push_back ({ t2, t2 + 3 * takt, "12 STEPS VS 4/4", "pulled the reset cable: the rests rotate around the kick, lands again every 3 bars" });
+    // 3) TID + SLÄP: gungar inuti slingan, LÅS håller längden
     const double t3 = 6 * takt;
-    steg.push_back ({ "tidLas", t3, 0.0f });
-    for (int i = 0; i < 12; ++i) ramp.push_back ({ "b" + String (i + 1), t3 + 0.1 + 0.12 * i, t3 + 2.6 + 0.12 * i, b0[i], std::min (1.0f, b0[i] + 0.3f) });
-    text.push_back ({ t3, t3 + 2 * takt, "LOCK OFF", "the loop slides out of the bar and back in on its own" });
-    // 4) SLÄP + VÄXEL B: släpande steg och filtret i egen takt
-    const double t4 = 8 * takt;
-    steg.push_back ({ "slapPa", t4, 1.0f });
-    steg.push_back ({ "vaxelB", t4 + 0.4, 2.0f }); steg.push_back ({ "langdB", t4 + 0.4, 7.0f });
-    for (int i : { 1, 4, 7, 10 }) ramp.push_back ({ "slap" + String (i + 1), t4 + 0.1 + 0.25 * (i / 3), t4 + 1.6 + 0.25 * (i / 3), 0.0f, 0.55f });
-    text.push_back ({ t4, t4 + 2 * takt, "DRAG + GEAR B", "dragged steps, the filter row runs its own 7-step loop at 3:4" });
-    // 5) KRYP: rattarna kryper, plus två toner som vrids på riktigt
-    const double t5 = 10 * takt;
-    ramp.push_back ({ "kryp", t5, t5 + 1.6, 0.0f, 0.85f });
-    ramp.push_back ({ "a6", t5 + 1.8, t5 + 2.6, 0.79f, 0.62f });
-    ramp.push_back ({ "a11", t5 + 2.8, t5 + 3.5, 0.71f, 0.96f });
-    text.push_back ({ t5, t5 + 2.6 * takt, "CREEP", "the knobs creep a little every loop, it never plays the same round twice" });
-    // 6) LÅS på igen + HEM
-    const double t6 = 12.6 * takt;
-    steg.push_back ({ "tidLas", t6, 1.0f });
-    text.push_back ({ t6, kLangd + 1.0, "LOCK + HOME", "locks the loop again, in the new phase it slid into" });
+    steg.push_back ({ "tidPa", t3, 1.0f }); steg.push_back ({ "slapPa", t3, 1.0f });
+    for (int i : { 1, 5, 9 })  ramp.push_back ({ "tid" + String (i + 1), t3 + 0.1 * i, t3 + 0.1 * i + 1.2, 0.5f, 0.64f });
+    for (int i : { 2, 6, 10 }) ramp.push_back ({ "tid" + String (i + 1), t3 + 0.1 * i, t3 + 0.1 * i + 1.2, 0.5f, 0.38f });
+    for (int i : { 3, 7, 11 }) ramp.push_back ({ "slap" + String (i + 1), t3 + 0.5 * takt, t3 + 0.5 * takt + 1.5, 0.0f, 0.3f });
+    text.push_back ({ t3, t3 + 3 * takt, "TIME + DRAG", "uneven step lengths and dragged steps, LOCK keeps the loop on 12 steps" });
+    // 4) VÄXEL B: filterraden går 7 steg i 3:4, rattarna vrids upp
+    const double t4 = 9 * takt;
+    steg.push_back ({ "vaxelB", t4, 2.0f }); steg.push_back ({ "langdB", t4, 7.0f });
+    for (int i = 0; i < 12; ++i) ramp.push_back ({ "b" + String (i + 1), t4 + 0.1 + 0.15 * i, t4 + 2.1 + 0.15 * i, b0[i], std::min (1.0f, b0[i] + 0.3f) });
+    text.push_back ({ t4, t4 + 3 * takt, "GEAR B 3:4", "the filter row runs its own 7-step loop against the notes" });
+    // 5) KRYP
+    const double t5 = 12 * takt;
+    ramp.push_back ({ "kryp", t5, t5 + 1.5, 0.0f, 0.7f });
+    text.push_back ({ t5, kLangd + 1.0, "CREEP", "the knobs creep a little every loop, the notes stay in key" });
 
     auto smooth = [] (double x) { x = jlimit (0.0, 1.0, x); return x * x * (3.0 - 2.0 * x); };
-    auto automation = [&] (double t, bool hemNu)
+    auto automation = [&] (double t)
     {
         for (auto& s : steg) if (t >= s.t && t < s.t + 0.05) set (s.id, s.v);
         for (auto& r : ramp) if (t >= r.t0 - 0.01 && t <= r.t1 + 0.05) set (r.id, r.v0 + (r.v1 - r.v0) * (float) smooth ((t - r.t0) / (r.t1 - r.t0)));
-        if (hemNu) p.reqHem.store (true);
+        lj.klapp = t >= t2;
     };
 
     std::unique_ptr<AudioProcessorEditor> ed (p.createEditor());
@@ -113,19 +112,16 @@ int main (int argc, char** argv)
     const int ew = ed->getWidth(), eh = ed->getHeight();
     std::printf ("panel %dx%d\n", ew, eh);
 
-    Bas bas; Trummor tr;
     const int total = (int) (kLangd * kSr);
     AudioBuffer<float> mix (2, total); mix.clear();
     AudioBuffer<float> blk (2, kBlock);
-    Eko eko (kSr * 60.0 / kBpm * 0.75);   // 3/16
     int frame = 0;
-    bool hemGjord = false;
     const int sixteenth = (int) std::lround (kSr * 60.0 / kBpm / 4.0);
+    const int kanal = (int) p.apvts.getRawParameterValue ("kanal")->load();
     for (int s0 = 0; s0 < total; s0 += kBlock)
     {
         const double t = s0 / kSr;
-        const bool hem = ! hemGjord && t >= t6 + 0.9; if (hem) hemGjord = true;
-        automation (t, hem);
+        automation (t);
         head.pos = s0;
         blk.clear(); MidiBuffer midi;
         p.processBlock (blk, midi);
@@ -138,28 +134,16 @@ int main (int argc, char** argv)
             while (ei < ev.size() && ev[ei].first <= i)
             {
                 const auto& m = ev[ei].second;
-                if (m.getChannel() == (int) p.apvts.getRawParameterValue ("kanal")->load())
+                if (m.getChannel() == kanal)
                 {
-                    if (m.isNoteOn()) bas.noteOn (m.getNoteNumber(), m.getFloatVelocity());
-                    else if (m.isNoteOff()) bas.noteOff();
-                    else if (m.isController() && m.getControllerNumber() == 74) bas.cut01 = m.getControllerValue() / 127.0f;
+                    if (m.isNoteOn()) lj.ton (m.getNoteNumber(), m.getFloatVelocity());
+                    else if (m.isNoteOff()) lj.tonAv();
+                    else if (m.isController() && m.getControllerNumber() == 74) lj.filter (m.getControllerValue() / 127.0f);
                 }
                 ++ei;
             }
-            // trummor på rutnätet
-            if (sp % sixteenth == 0)
-            {
-                const int64 n16 = sp / sixteenth;
-                if (n16 % 4 == 0) tr.kick();
-                if (n16 % 4 == 2) tr.hat();
-                tr.shaker (n16 % 2 == 1 ? 0.6f : 0.25f);
-                if (n16 % 16 == 4 || n16 % 16 == 12) { if (t > 3 * takt) tr.clap(); }
-            }
-            float l = 0, r = 0, ducka = 1;
-            tr.tick (l, r, ducka);
-            const float b = bas.tick() * (0.35f + 0.65f * ducka);
-            float el, er; eko.tick (b, el, er);
-            l += 0.85f * b + el; r += 0.85f * b + er;
+            if (sp % sixteenth == 0) lj.steg ((long) (sp / sixteenth));
+            float l, r; lj.tick (l, r);
             mix.setSample (0, (int) sp, l); mix.setSample (1, (int) sp, r);
         }
         // bildrutor
@@ -198,8 +182,8 @@ int main (int argc, char** argv)
     }
     // ljud: mjuk klippning, normalisera till -1 dB, tona ut
     float peak = 0;
-    for (int c = 0; c < 2; ++c) for (int i = 0; i < total; ++i) { float v = std::tanh (mix.getSample (c, i) * 0.9f); mix.setSample (c, i, v); peak = std::max (peak, std::abs (v)); }
-    mix.applyGain (0.89f / std::max (0.01f, peak));
+    for (int c = 0; c < 2; ++c) for (int i = 0; i < total; ++i) peak = std::max (peak, std::abs (mix.getSample (c, i)));
+    for (int c = 0; c < 2; ++c) for (int i = 0; i < total; ++i) mix.setSample (c, i, std::tanh (mix.getSample (c, i) / std::max (0.01f, peak) * 1.2f) * 0.88f);
     mix.applyGainRamp (total - (int) (0.9 * kSr), (int) (0.9 * kSr), 1.0f, 0.0f);
     File wav = mapp.getChildFile ("ljud.wav"); wav.deleteFile();
     {

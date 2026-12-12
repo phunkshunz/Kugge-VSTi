@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["tests/video_render.cpp", "tests/video_ljud.h", ".github/workflows/video.yml"]
+    paths: ["tests/video_render.cpp", "tests/video_ljud.h", "tests/video/**", ".github/workflows/video.yml"]
 
 permissions:
   contents: write
@@ -27,7 +27,7 @@ jobs:
       - name: Spela in
         run: |
           BIN=$(find build -type f -name KuggeVideo -perm -u+x | head -1)
-          xvfb-run -a "$BIN" rutor
+          xvfb-run -a "$BIN" rutor tests/video/ljud
       - name: Koda
         run: |
           ffmpeg -v error -y -framerate 30 -i rutor/f%05d.jpg -i rutor/ljud.wav -c:v libx264 -preset veryfast -crf 18 -pix_fmt yuv420p \

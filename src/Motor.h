@@ -339,7 +339,7 @@ private:
     }
 
     // KRYP: en slumpvandring per ratt som dras tillbaka mot hem, så den aldrig kryper iväg helt.
-    // Fullt KRYP: ungefär ±0,06 av ratten (en halvton eller två på A och B), mer på TID.
+    // Fullt KRYP: A under en kvarts halvton (tonerna stannar i skalan), B ±0,045 av ratten, mer på C och TID.
     void krypa (const Panel& p)
     {
         if (p.kryp <= 0.0f) return;
@@ -347,7 +347,10 @@ private:
         auto vandra = [&] (std::array<float, kSteps>& a, float steg, float tak) {
             for (auto& x : a) x = std::clamp (x * 0.93f + steg * k * brus(), -tak * k, tak * k);
         };
-        vandra (krA, 0.018f, 0.06f); vandra (krB, 0.018f, 0.06f); vandra (krC, 0.025f, 0.08f); vandra (krT, 0.04f, 0.15f);
+        // A (tonhöjd) kryper bara under en kvarts halvton, så att MIDI-tonerna aldrig hamnar fel i skalan.
+        // B (oftast filter), C och TID får krypa mer.
+        const float tonTak = p.range5 ? 0.002f : 0.01f;
+        vandra (krA, tonTak * 0.3f, tonTak); vandra (krB, 0.014f, 0.045f); vandra (krC, 0.025f, 0.08f); vandra (krT, 0.04f, 0.15f);
     }
     float brus()   // -1..1, xorshift
     {
