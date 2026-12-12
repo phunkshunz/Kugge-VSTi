@@ -46,8 +46,8 @@ struct Ljud
     {
         kick.prepare ((float) kSr); bass.prepare ((float) kSr); rumble.prepare ((float) kSr);
         pr.kickType = grund2::KPunch; pr.kickLen = 0.5f; pr.kickClick = 0.4f; pr.kickDrive = 0.35f; pr.kickLevel = 0.9f;
-        pr.bassType = grund2::BGummi; pr.bassLen = 0.4f; pr.bassTone = 0.5f; pr.bassDrive = 0.5f; pr.bassLevel = 0.85f;
-        pr.klister = 0.6f; pr.rumble = 0.3f; pr.rumbleLen = 0.45f; pr.rumbleTone = 0.35f; pr.rumbleDrive = 0.5f;
+        pr.bassType = grund2::BReese; pr.bassLen = 0.25f; pr.bassTone = 0.5f; pr.bassDrive = 0.45f; pr.bassLevel = 0.85f;
+        pr.klister = 0.6f; pr.rumble = 0.22f; pr.rumbleLen = 0.45f; pr.rumbleTone = 0.35f; pr.rumbleDrive = 0.5f;
         pr.key = 5;   // F, samma tonart som BETONG-ljuden
         bool ok = hatSt.ladda (mapp + "/H14_Hat_Closed_Crisp.f32");
         ok &= hatTat.ladda (mapp + "/H18_Closed_Tight.f32");
@@ -73,7 +73,7 @@ struct Ljud
     }
     void tick (float& l, float& r)
     {
-        pr.bassTone = 0.25f + 0.6f * cut01;            // B-raden öppnar GRUND-basens filter
+        pr.bassTone = 0.08f + 0.9f * cut01;             // B-raden öppnar GRUND-basens filter
         const float kRaw = kick.process();
         float bb = bass.process (pr) * pr.bassLevel;
         const float ke = kick.envNow();
@@ -82,7 +82,7 @@ struct Ljud
         const float rr = rumble.process (kRaw, pr);
         float low = std::tanh ((kRaw + bb + rr) * 0.55f) / 1.1f;
         const float st = pSt.tick(), tat = pTat.tick(), opp = pOppen.tick(), cl = pClap.tick(), ri = pRim.tick();
-        l = low + 0.9f * st + 0.8f * tat + 0.7f * opp + 0.75f * cl + 0.6f * ri;
-        r = low + 0.7f * st + 1.0f * tat + 0.9f * opp + 0.75f * cl + 0.4f * ri;
+        l = low + 0.75f * st + 0.6f * tat + 0.55f * opp + 0.65f * cl + 0.5f * ri;
+        r = low + 0.6f * st + 0.8f * tat + 0.7f * opp + 0.65f * cl + 0.35f * ri;
     }
 };
