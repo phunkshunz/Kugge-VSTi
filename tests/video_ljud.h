@@ -46,8 +46,8 @@ struct Ljud
     {
         kick.prepare ((float) kSr); bass.prepare ((float) kSr); rumble.prepare ((float) kSr);
         pr.kickType = grund2::KPunch; pr.kickLen = 0.5f; pr.kickClick = 0.4f; pr.kickDrive = 0.35f; pr.kickLevel = 0.9f;
-        pr.bassType = grund2::BReese; pr.bassLen = 0.25f; pr.bassTone = 0.5f; pr.bassDrive = 0.45f; pr.bassLevel = 0.85f;
-        pr.klister = 0.6f; pr.rumble = 0.22f; pr.rumbleLen = 0.45f; pr.rumbleTone = 0.35f; pr.rumbleDrive = 0.5f;
+        pr.bassType = grund2::BSyra; pr.bassLen = 0.38f; pr.bassTone = 0.4f; pr.bassDrive = 0.6f; pr.bassLevel = 0.85f;
+        pr.klister = 0.35f; pr.rumble = 0.0f; pr.rumbleLen = 0.45f; pr.rumbleTone = 0.35f; pr.rumbleDrive = 0.5f;
         pr.key = 5;   // F, samma tonart som BETONG-ljuden
         bool ok = hatSt.ladda (mapp + "/H14_Hat_Closed_Crisp.f32");
         ok &= hatTat.ladda (mapp + "/H18_Closed_Tight.f32");
@@ -57,7 +57,8 @@ struct Ljud
         return ok;
     }
     // KUGGE:s MIDI
-    void ton (int not_, float vel) { bass.noteOn ((float) not_, 0.55f + 0.45f * vel, false, 0.09f, pr); }
+    // C-raden: höga värden = accent och glid (som en 303)
+    void ton (int not_, float vel) { const bool topp = vel > 0.85f; bass.noteOn ((float) not_, topp ? 1.0f : 0.6f + 0.25f * vel, topp, 0.09f, pr); }
     void tonAv() { bass.noteOff(); }
     void filter (float v01) { cut01 = v01; }
     // rutnätet: n16 = 16-delsnummer
@@ -65,22 +66,21 @@ struct Ljud
     {
         const int k = (int) (n16 % 16);
         if (k % 4 == 0) { float hz = grund2::midiHz (24.0f + (float) pr.key); while (hz < 40.f) hz *= 2.f; kick.trigger (hz, k == 0 ? 1.0f : 0.92f, pr); rumble.kickHit(); duckEnv = 1.0f; }
-        if (k % 4 == 2) pOppen.spela (hatOppen, 0.42f);
-        else pTat.spela (hatTat, (k % 2 == 1) ? 0.32f : 0.16f);
-        if (k == 6 || k == 14) pSt.spela (hatSt, 0.28f);
-        if (klapp && (k == 4 || k == 12)) pClap.spela (clap, 0.55f);
-        if (klapp && k == 11 && (n16 / 16) % 2 == 1) pRim.spela (rim, 0.3f);
+        // bara kick och stängd hihat: offbeat-åttondelar och svaga sextondelar
+        if (k % 4 == 2) pSt.spela (hatSt, 0.5f);
+        else if (k % 4 != 0) pTat.spela (hatTat, 0.17f);
     }
     void tick (float& l, float& r)
     {
-        pr.bassTone = 0.08f + 0.9f * cut01;             // B-raden öppnar GRUND-basens filter
+        pr.bassTone = 0.1f + 0.85f * cut01;             // B-raden öppnar GRUND-basens filter
         const float kRaw = kick.process();
         float bb = bass.process (pr) * pr.bassLevel;
         const float ke = kick.envNow();
         duckEnv = ke > duckEnv ? ke : duckEnv + (ke - duckEnv) * 0.0012f;
         bb *= 1.0f - pr.klister * std::min (1.0f, duckEnv * 1.25f);
         const float rr = rumble.process (kRaw, pr);
-        float low = std::tanh ((kRaw + bb + rr) * 0.55f) / 1.1f;
+        // kicken för sig, acid ovanpå så att den skär igenom
+        float low = std::tanh ((kRaw + rr) * 0.7f) * 0.78f + bb * 1.05f;
         const float st = pSt.tick(), tat = pTat.tick(), opp = pOppen.tick(), cl = pClap.tick(), ri = pRim.tick();
         l = low + 0.75f * st + 0.6f * tat + 0.55f * opp + 0.65f * cl + 0.5f * ri;
         r = low + 0.6f * st + 0.8f * tat + 0.7f * opp + 0.65f * cl + 0.35f * ri;

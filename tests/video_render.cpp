@@ -55,12 +55,13 @@ int main (int argc, char** argv)
 
     // utgångsläge: 8 steg (RESET-kabel från steg 9), steg 1 och 5 tysta så att basen rullar mellan kickarna
     p.applyPreset (8);
-    set ("reset", 9); set ("grund", 29); set ("vard", 1); set ("synk", 1);
+    set ("reset", 9); set ("grund", 41); set ("vard", 1); set ("synk", 1);
     set ("duty", 0.45f); set ("portA", 0.0f); set ("portB", 0.0f);
-    const int ton[] = { 0, 0, 0, 12, 0, 0, 3, 0, 0, 0, 7, 10 };            // F-moll: grundton, oktav, liten ters, kvint, septima
-    const bool pa[] = { false, true, true, true, false, true, true, true, false, true, true, true };
-    const float b0[] = { 0.35f, 0.38f, 0.45f, 0.62f, 0.35f, 0.4f, 0.55f, 0.42f, 0.35f, 0.4f, 0.6f, 0.7f };
-    const float c0[] = { 0.5f, 1.0f, 0.5f, 0.7f, 0.5f, 1.0f, 0.5f, 0.6f, 0.5f, 1.0f, 0.6f, 0.8f };
+    // acid i F-moll (F2): grundton, oktav, liten ters, kvint, septima. C-raden: högt = accent + glid
+    const int ton[] = { 0, 0, 12, 0, 3, 0, 15, 0, 7, 10, 0, 12 };
+    const bool pa[] = { true, true, true, false, true, true, true, true, false, true, true, true };
+    const float b0[] = { 0.42f, 0.45f, 0.58f, 0.4f, 0.48f, 0.38f, 0.62f, 0.44f, 0.46f, 0.55f, 0.4f, 0.66f };
+    const float c0[] = { 0.5f, 0.5f, 0.95f, 0.5f, 0.6f, 0.5f, 0.95f, 0.5f, 0.5f, 1.0f, 0.5f, 0.9f };
     for (int i = 0; i < 12; ++i)
     {
         const String n (i + 1);
@@ -80,7 +81,7 @@ int main (int argc, char** argv)
     std::vector<Knapp> knappar;
     auto knapp = [&] (double t, std::function<void()> f) { steg.push_back ({ {}, t, 0.0f }); knappar.push_back ({ t, std::move (f) }); };
     // 1) 8 steg, låst mot takten
-    text.push_back ({ 0.0, 2 * takt, "8 STEPS", "reset cable on step 9: an 8-step loop locked to the bar" });
+    text.push_back ({ 0.0, 2 * takt, "8 STEPS", "reset cable on step 9: an 8-step acid loop locked to the bar" });
     // 2) slingans längd: kabeln flyttas till steg 7 (6 steg), sen ur (12 steg)
     const double t2 = 2 * takt;
     steg.push_back ({ "reset", t2, 7.0f });
@@ -89,45 +90,45 @@ int main (int argc, char** argv)
     text.push_back ({ t2 + takt, t2 + 2 * takt, "12 STEPS", "cable out: 12 steps against 4/4, the rests rotate around the kick" });
     // 3) stegen av och på, och A-raden vrids
     const double t3 = 4 * takt;
-    steg.push_back ({ "on1", t3 + 0.15, 1.0f });
-    steg.push_back ({ "on3", t3 + 0.7, 0.0f });
-    steg.push_back ({ "on7", t3 + 1.2, 0.0f });
-    steg.push_back ({ "on5", t3 + 1.7, 1.0f });
+    steg.push_back ({ "on4", t3 + 0.15, 1.0f });
+    steg.push_back ({ "on2", t3 + 0.7, 0.0f });
+    steg.push_back ({ "on6", t3 + 1.2, 0.0f });
+    steg.push_back ({ "on9", t3 + 1.7, 1.0f });
     steg.push_back ({ "on11", t3 + 2.2, 0.0f });
-    steg.push_back ({ "on1", t3 + 2.9, 0.0f });
-    ramp.push_back ({ "a4", t3 + 0.3, t3 + 1.4, tonTill (12), tonTill (3) });
-    ramp.push_back ({ "a8", t3 + 1.6, t3 + 2.8, tonTill (0), tonTill (15) });
+    ramp.push_back ({ "a4", t3 + 0.3, t3 + 1.4, tonTill (0), tonTill (-2) });
+    ramp.push_back ({ "a8", t3 + 1.6, t3 + 2.8, tonTill (0), tonTill (12) });
     text.push_back ({ t3, t3 + 2 * takt, "STEPS ON/OFF", "switching steps on and off while the notes are turned live" });
     // 4) hoppkablar: TRIG OUT 4 och 9 till STEP IN, de stegen hoppas över
     const double t4 = 6 * takt;
     steg.push_back ({ "k4", t4, 1.0f }); steg.push_back ({ "k9", t4 + 0.5 * takt, 1.0f });
-    steg.push_back ({ "on3", t4, 1.0f }); steg.push_back ({ "on7", t4, 1.0f }); steg.push_back ({ "on11", t4, 1.0f });
+    steg.push_back ({ "on2", t4, 1.0f }); steg.push_back ({ "on6", t4, 1.0f }); steg.push_back ({ "on11", t4, 1.0f });
     text.push_back ({ t4, t4 + takt, "SKIP CABLES", "steps 4 and 9 patched to STEP IN: they are skipped, a 10-step loop" });
-    // 5) B-raden: filtret
+    // 5) B-raden: acidfiltret öppnas, stängs och öppnas på varannat steg
     const double t5 = 7 * takt;
     steg.push_back ({ "k4", t5, 0.0f }); steg.push_back ({ "k9", t5, 0.0f });
-    for (int i = 0; i < 12; ++i) ramp.push_back ({ "b" + String (i + 1), t5 + 0.04 * i, t5 + 0.9 + 0.04 * i, b0[i], 0.95f });
-    for (int i = 0; i < 12; ++i) ramp.push_back ({ "b" + String (i + 1), t5 + 1.3 + 0.03 * i, t5 + 1.85 + 0.03 * i, 0.95f, i % 3 == 1 ? 0.8f : 0.2f });
-    text.push_back ({ t5, t5 + takt, "ROW B", "the filter row opens up, then only every third step stays open" });
+    for (int i = 0; i < 12; ++i) ramp.push_back ({ "b" + String (i + 1), t5 + 0.05 * i, t5 + 1.7 + 0.05 * i, b0[i], 0.9f });
+    for (int i = 0; i < 12; ++i) ramp.push_back ({ "b" + String (i + 1), t5 + 2.2 + 0.03 * i, t5 + 3.4 + 0.03 * i, 0.9f, i % 2 == 0 ? 0.75f : 0.15f });
+    text.push_back ({ t5, t5 + 2 * takt, "ROW B", "the filter row opens the acid up, then every other step stays open" });
     // 6) TID + SLÄP
-    const double t6 = 8 * takt;
+    const double t6 = 9 * takt;
     steg.push_back ({ "tidPa", t6, 1.0f }); steg.push_back ({ "slapPa", t6, 1.0f });
-    for (int i : { 1, 5, 9 })  ramp.push_back ({ "tid" + String (i + 1), t6 + 0.08 * i, t6 + 0.08 * i + 1.0, 0.5f, 0.88f });
-    for (int i : { 2, 6, 10 }) ramp.push_back ({ "tid" + String (i + 1), t6 + 0.08 * i, t6 + 0.08 * i + 1.0, 0.5f, 0.2f });
-    for (int i : { 3, 7, 11 }) ramp.push_back ({ "slap" + String (i + 1), t6 + 0.5 * takt, t6 + 0.5 * takt + 1.2, 0.0f, 0.65f });
-    text.push_back ({ t6, t6 + 2 * takt, "TIME + DRAG", "long, short and dragged steps, LOCK keeps the loop on 12 steps" });
+    for (int i : { 1, 5, 9 })  ramp.push_back ({ "tid" + String (i + 1), t6 + 0.06 * i, t6 + 0.06 * i + 0.9, 0.5f, 0.85f });
+    for (int i : { 2, 6, 10 }) ramp.push_back ({ "tid" + String (i + 1), t6 + 0.06 * i, t6 + 0.06 * i + 0.9, 0.5f, 0.22f });
+    for (int i : { 3, 7, 11 }) ramp.push_back ({ "slap" + String (i + 1), t6 + 0.4 * takt, t6 + 0.4 * takt + 1.0, 0.0f, 0.6f });
+    text.push_back ({ t6, t6 + 1.5 * takt, "TIME + DRAG", "long, short and dragged steps, LOCK keeps the loop on 12 steps" });
     // 7) SPEED 1/32 en takt
-    const double t7 = 10 * takt;
+    const double t7 = 10.5 * takt;
     steg.push_back ({ "speed", t7, (7.0f + 0.5f) / 8.0f }); steg.push_back ({ "speed", t7 + takt, (5.0f + 0.5f) / 8.0f });
     text.push_back ({ t7, t7 + takt, "SPEED 1/32", "one bar at double speed" });
     // 8) SLUMP A + nya steg
-    const double t8 = 11 * takt;
+    const double t8 = 11.5 * takt;
     knapp (t8 + 0.1, [&] { p.slumpa (KuggeProcessor::SlumpA); });
-    steg.push_back ({ "on6", t8 + takt, 0.0f }); steg.push_back ({ "on12", t8 + takt + 0.5, 0.0f }); steg.push_back ({ "on1", t8 + takt + 0.9, 1.0f });
-    text.push_back ({ t8, t8 + 2 * takt, "RANDOM A", "one press, a new line from the same scale, then new rests" });
+    steg.push_back ({ "on5", t8 + takt, 0.0f }); steg.push_back ({ "on12", t8 + takt + 0.4, 0.0f }); steg.push_back ({ "on4", t8 + takt + 0.8, 1.0f });
+    text.push_back ({ t8, t8 + 1.5 * takt, "RANDOM A", "one press, a new acid line from the same scale, then new rests" });
     // 9) KRYP
     const double t9 = 13 * takt;
     ramp.push_back ({ "kryp", t9, t9 + 0.8, 0.0f, 0.8f });
+    for (int i = 0; i < 12; ++i) ramp.push_back ({ "b" + String (i + 1), t9 + 0.4, t9 + 2.2, i % 2 == 0 ? 0.75f : 0.15f, 0.55f + 0.03f * (float) i });
     text.push_back ({ t9, kLangd + 1.0, "CREEP", "the knobs creep a little every loop, the notes stay in key" });
 
     auto smooth = [] (double x) { x = jlimit (0.0, 1.0, x); return x * x * (3.0 - 2.0 * x); };
