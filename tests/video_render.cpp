@@ -8,7 +8,7 @@
 #include "video_ljud.h"
 using namespace juce;
 
-static constexpr double kFps = 30.0, kLangd = 27.0;
+static constexpr double kFps = 30.0, kLangd = 28.0;
 static constexpr int kBlock = 64;
 
 // ---------------------------------------------------------------- värd
@@ -80,42 +80,55 @@ int main (int argc, char** argv)
     std::vector<Knapp> knappar;
     auto knapp = [&] (double t, std::function<void()> f) { steg.push_back ({ {}, t, 0.0f }); knappar.push_back ({ t, std::move (f) }); };
     // 1) 8 steg, låst mot takten
-    text.push_back ({ 0.0, 2 * takt, "8 STEPS", "locked to the bar, the bass rolls between the kicks" });
-    // 2) kabeln ur: 12 steg mot 4/4
+    text.push_back ({ 0.0, 2 * takt, "8 STEPS", "reset cable on step 9: an 8-step loop locked to the bar" });
+    // 2) slingans längd: kabeln flyttas till steg 7 (6 steg), sen ur (12 steg)
     const double t2 = 2 * takt;
-    steg.push_back ({ "reset", t2, 0.0f });
-    text.push_back ({ t2, t2 + 2 * takt, "12 STEPS VS 4/4", "pulled the reset cable: the rests rotate around the kick" });
-    // 3) A-raden: tonerna vrids live
+    steg.push_back ({ "reset", t2, 7.0f });
+    steg.push_back ({ "reset", t2 + takt, 0.0f });
+    text.push_back ({ t2, t2 + takt, "6 STEPS", "reset cable moved to step 7: a 6-step loop, 3 against 4" });
+    text.push_back ({ t2 + takt, t2 + 2 * takt, "12 STEPS", "cable out: 12 steps against 4/4, the rests rotate around the kick" });
+    // 3) stegen av och på, och A-raden vrids
     const double t3 = 4 * takt;
-    ramp.push_back ({ "a4", t3 + 0.1, t3 + 1.3, tonTill (12), tonTill (3) });
-    ramp.push_back ({ "a8", t3 + 0.9, t3 + 2.2, tonTill (0), tonTill (15) });
-    ramp.push_back ({ "a12", t3 + 1.8, t3 + 3.2, tonTill (10), tonTill (-2) });
-    steg.push_back ({ "on7", t3 + 2.6, 0.0f }); steg.push_back ({ "on3", t3 + 3.0, 0.0f });
-    text.push_back ({ t3, t3 + 2 * takt, "ROW A", "turning the note knobs live, switching steps 3 and 7 off" });
-    // 4) B-raden: filtret öppnas och stängs
+    steg.push_back ({ "on1", t3 + 0.15, 1.0f });
+    steg.push_back ({ "on3", t3 + 0.7, 0.0f });
+    steg.push_back ({ "on7", t3 + 1.2, 0.0f });
+    steg.push_back ({ "on5", t3 + 1.7, 1.0f });
+    steg.push_back ({ "on11", t3 + 2.2, 0.0f });
+    steg.push_back ({ "on1", t3 + 2.9, 0.0f });
+    ramp.push_back ({ "a4", t3 + 0.3, t3 + 1.4, tonTill (12), tonTill (3) });
+    ramp.push_back ({ "a8", t3 + 1.6, t3 + 2.8, tonTill (0), tonTill (15) });
+    text.push_back ({ t3, t3 + 2 * takt, "STEPS ON/OFF", "switching steps on and off while the notes are turned live" });
+    // 4) hoppkablar: TRIG OUT 4 och 9 till STEP IN, de stegen hoppas över
     const double t4 = 6 * takt;
-    for (int i = 0; i < 12; ++i) ramp.push_back ({ "b" + String (i + 1), t4 + 0.05 * i, t4 + 1.6 + 0.05 * i, b0[i], 0.95f });
-    for (int i = 0; i < 12; ++i) ramp.push_back ({ "b" + String (i + 1), t4 + 2.4 + 0.04 * i, t4 + 3.6 + 0.04 * i, 0.95f, i % 3 == 1 ? 0.8f : 0.2f });
-    text.push_back ({ t4, t4 + 2 * takt, "ROW B", "the filter row opens up, then only every third step stays open" });
-    // 5) TID + SLÄP, ordentligt
-    const double t5 = 8 * takt;
-    steg.push_back ({ "tidPa", t5, 1.0f }); steg.push_back ({ "slapPa", t5, 1.0f }); steg.push_back ({ "on7", t5, 1.0f }); steg.push_back ({ "on3", t5, 1.0f });
-    for (int i : { 1, 5, 9 })  ramp.push_back ({ "tid" + String (i + 1), t5 + 0.08 * i, t5 + 0.08 * i + 1.0, 0.5f, 0.88f });
-    for (int i : { 2, 6, 10 }) ramp.push_back ({ "tid" + String (i + 1), t5 + 0.08 * i, t5 + 0.08 * i + 1.0, 0.5f, 0.2f });
-    for (int i : { 3, 7, 11 }) ramp.push_back ({ "slap" + String (i + 1), t5 + 0.5 * takt, t5 + 0.5 * takt + 1.2, 0.0f, 0.65f });
-    text.push_back ({ t5, t5 + 2 * takt, "TIME + DRAG", "long, short and dragged steps, LOCK keeps the loop on 12 steps" });
-    // 6) SPEED 1/32 en takt
-    const double t6 = 10 * takt;
-    steg.push_back ({ "speed", t6, (7.0f + 0.5f) / 8.0f }); steg.push_back ({ "speed", t6 + takt, (5.0f + 0.5f) / 8.0f });
-    text.push_back ({ t6, t6 + takt, "SPEED 1/32", "one bar at double speed" });
-    // 7) SLUMP A: ny melodi med ett tryck
-    const double t7 = 11 * takt;
-    knapp (t7 + 0.1, [&] { p.slumpa (KuggeProcessor::SlumpA); });
-    text.push_back ({ t7, t7 + 2 * takt, "RANDOM A", "one press, a new line from the same scale" });
-    // 8) KRYP
-    const double t8 = 13 * takt;
-    ramp.push_back ({ "kryp", t8, t8 + 0.8, 0.0f, 0.8f });
-    text.push_back ({ t8, kLangd + 1.0, "CREEP", "the knobs creep a little every loop, the notes stay in key" });
+    steg.push_back ({ "k4", t4, 1.0f }); steg.push_back ({ "k9", t4 + 0.5 * takt, 1.0f });
+    steg.push_back ({ "on3", t4, 1.0f }); steg.push_back ({ "on7", t4, 1.0f }); steg.push_back ({ "on11", t4, 1.0f });
+    text.push_back ({ t4, t4 + takt, "SKIP CABLES", "steps 4 and 9 patched to STEP IN: they are skipped, a 10-step loop" });
+    // 5) B-raden: filtret
+    const double t5 = 7 * takt;
+    steg.push_back ({ "k4", t5, 0.0f }); steg.push_back ({ "k9", t5, 0.0f });
+    for (int i = 0; i < 12; ++i) ramp.push_back ({ "b" + String (i + 1), t5 + 0.04 * i, t5 + 0.9 + 0.04 * i, b0[i], 0.95f });
+    for (int i = 0; i < 12; ++i) ramp.push_back ({ "b" + String (i + 1), t5 + 1.3 + 0.03 * i, t5 + 1.85 + 0.03 * i, 0.95f, i % 3 == 1 ? 0.8f : 0.2f });
+    text.push_back ({ t5, t5 + takt, "ROW B", "the filter row opens up, then only every third step stays open" });
+    // 6) TID + SLÄP
+    const double t6 = 8 * takt;
+    steg.push_back ({ "tidPa", t6, 1.0f }); steg.push_back ({ "slapPa", t6, 1.0f });
+    for (int i : { 1, 5, 9 })  ramp.push_back ({ "tid" + String (i + 1), t6 + 0.08 * i, t6 + 0.08 * i + 1.0, 0.5f, 0.88f });
+    for (int i : { 2, 6, 10 }) ramp.push_back ({ "tid" + String (i + 1), t6 + 0.08 * i, t6 + 0.08 * i + 1.0, 0.5f, 0.2f });
+    for (int i : { 3, 7, 11 }) ramp.push_back ({ "slap" + String (i + 1), t6 + 0.5 * takt, t6 + 0.5 * takt + 1.2, 0.0f, 0.65f });
+    text.push_back ({ t6, t6 + 2 * takt, "TIME + DRAG", "long, short and dragged steps, LOCK keeps the loop on 12 steps" });
+    // 7) SPEED 1/32 en takt
+    const double t7 = 10 * takt;
+    steg.push_back ({ "speed", t7, (7.0f + 0.5f) / 8.0f }); steg.push_back ({ "speed", t7 + takt, (5.0f + 0.5f) / 8.0f });
+    text.push_back ({ t7, t7 + takt, "SPEED 1/32", "one bar at double speed" });
+    // 8) SLUMP A + nya steg
+    const double t8 = 11 * takt;
+    knapp (t8 + 0.1, [&] { p.slumpa (KuggeProcessor::SlumpA); });
+    steg.push_back ({ "on6", t8 + takt, 0.0f }); steg.push_back ({ "on12", t8 + takt + 0.5, 0.0f }); steg.push_back ({ "on1", t8 + takt + 0.9, 1.0f });
+    text.push_back ({ t8, t8 + 2 * takt, "RANDOM A", "one press, a new line from the same scale, then new rests" });
+    // 9) KRYP
+    const double t9 = 13 * takt;
+    ramp.push_back ({ "kryp", t9, t9 + 0.8, 0.0f, 0.8f });
+    text.push_back ({ t9, kLangd + 1.0, "CREEP", "the knobs creep a little every loop, the notes stay in key" });
 
     auto smooth = [] (double x) { x = jlimit (0.0, 1.0, x); return x * x * (3.0 - 2.0 * x); };
     auto automation = [&] (double t)
