@@ -75,4 +75,11 @@ if(KUGGE_SNAPSHOT)
     target_compile_definitions(KuggeSnapshot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_STANDALONE_APPLICATION=0
         JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0 JUCE_USE_XRENDER=0 JUCE_USE_XSHM=0 JUCE_ALSA=0 JUCE_JACK=0)
     target_link_libraries(KuggeSnapshot PRIVATE juce::juce_audio_utils juce::juce_dsp PUBLIC juce::juce_recommended_config_flags)
+
+    # Video: maskinen spelar och rattarna vrids, ljud + bildrutor
+    juce_add_console_app(KuggeVideo PRODUCT_NAME "KuggeVideo")
+    target_sources(KuggeVideo PRIVATE tests/video_render.cpp src/PluginProcessor.cpp src/PluginEditor.cpp)
+    target_compile_definitions(KuggeVideo PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_STANDALONE_APPLICATION=0
+        JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0 JUCE_USE_XRENDER=0 JUCE_USE_XSHM=0 JUCE_ALSA=0 JUCE_JACK=0)
+    target_link_libraries(KuggeVideo PRIVATE juce::juce_audio_utils juce::juce_dsp PUBLIC juce::juce_recommended_config_flags)
 endif()

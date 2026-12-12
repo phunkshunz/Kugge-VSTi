@@ -1,0 +1,43 @@
+name: Video
+
+# Kör maskinen med rattar som vrids, spelar MIDI:n genom en bas och trummor och gör en mp4.
+# Videon läggs på grenen video.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["tests/video_render.cpp", "tests/video_ljud.h", ".github/workflows/video.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  video:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Beroenden
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libasound2-dev libfreetype6-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libglu1-mesa-dev mesa-common-dev xvfb ffmpeg
+      - name: Bygg
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DKUGGE_SNAPSHOT=ON
+          cmake --build build --target KuggeVideo -j 4
+      - name: Spela in
+        run: |
+          BIN=$(find build -type f -name KuggeVideo -perm -u+x | head -1)
+          xvfb-run -a "$BIN" rutor
+      - name: Koda
+        run: |
+          ffmpeg -v error -y -framerate 30 -i rutor/f%05d.jpg -i rutor/ljud.wav -c:v libx264 -preset veryfast -crf 18 -pix_fmt yuv420p \
+                 -c:a aac -b:a 256k -shortest -movflags +faststart kugge-video.mp4
+          ls -la kugge-video.mp4
+      - name: Lägg videon på grenen video
+        run: |
+          mkdir out && cp kugge-video.mp4 out/ && cp rutor/ljud.wav out/kugge-ljud.wav
+          cd out
+          git init -q -b video
+          git config user.name "video"; git config user.email "video@users.noreply.github.com"
+          git add . && git commit -qm "Video ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" video
